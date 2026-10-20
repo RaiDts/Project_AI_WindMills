@@ -5,7 +5,7 @@ from ultralytics import YOLO
 # find the files next to this script, no matter which folder VS Code runs it from
 scriptFolder = os.path.dirname(os.path.abspath(__file__))
 
-model = YOLO(os.path.join(scriptFolder, "yolo26n.pt"))   # downloads into this folder the first time
+model = YOLO(os.path.join(scriptFolder, "yolo26n-seg.pt"))   # downloads into this folder the first time
 
 image = cv2.imread(os.path.join(scriptFolder, "bus.jpg"))
 if image is None:
