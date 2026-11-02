@@ -4,67 +4,105 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 import os
 
+imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
 def main_loop():
     # Open tkinter window for one image or whole image folder to process:
-    image_paths, automatic = choose_input_menu()
+    image_paths = choose_input_menu()
     if not image_paths:
         print("No images selected or found.")
         return
 
-    results = [] # [file name, points] for every board
-
     # Loop through all the images and process them one by one
     for file_path in image_paths:
-        image = cv2.imread(file_path)
+        image = cv2.imread(file_path)   
         if image is None:
             print(f"Issue loading {os.path.basename(file_path)}, skipping.")
             continue
 
         print("""
             ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-            │                                   ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                                │
+            │                               ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
         
-        # HueSaturationvalue = show_hsv_channels(image)
-        if not automatic: # when running automatically we dont open any windows
-            cv2.imshow("Original: ", image)
+        
+        cv2.imshow("Original: ", image)
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
 
-        terrainArray = get_terrain_image(image,show = not automatic)
-        CrownArray = get_crowns_image(image,show = not automatic)
 
 
-        # count total points for the board
-        points = count_points(terrainArray,CrownArray)
-        print(f"Board {os.path.basename(file_path)}: {points} points")
-        results.append([os.path.basename(file_path),points])
+def choose_input_menu():
+    choise = ask_two_options("Would you like to process:","One image","Image folder")
+    if choise is None:
+        return [], False # Stopped because user closed window
 
-        #print_matrix("Tile Type: ",terrainArray)
-        #print_matrix("Crown Matrix: ",CrownArray)
+    return get_user_images(choise)
 
-        # manually: wait for a key press before going on to the next image
-        if not automatic:
-            cv2.waitKey(0)
-            cv2.destroyAllWindows()
 
-    # when running automatically, the list of points for every board gets printed here
-    if automatic:
-        print("Points per board:")
-        for i in range(len(results)):
-            print(f"Board {results[i][0]} = {results[i][1]} points")
+def ask_two_options(question,option1,option2):
+    # opens a small window with a question and two buttons, and returns the text of the button that was pressed
+    choise = None
 
+    # Tkinter window:
+    root = tk.Tk()
+    root.title("WindTurbineBlade")
+    root.geometry("600x300")
+    root.resizable(False,False)
+    root.attributes("-topmost",True) # always on top
+    root.eval('tk::PlaceWindow . center')
 
+    def pick(option):
+        nonlocal choise
+        choise = option
+        root.destroy()
 
+    # Question?
+    label = ttk.Label(root, text=question)
+    label.pack(pady=20)
 
+    # The two options/(buttons):
+    buttonRow = ttk.Frame(root)
+    buttonRow.pack()
+    ttk.Button(buttonRow, text=option1, command=lambda: pick(option1)).pack(side="left", padx=10)
+    ttk.Label(buttonRow, text="or").pack(side="left")
+    ttk.Button(buttonRow, text=option2, command=lambda: pick(option2)).pack(side="left", padx=10)
 
+    root.mainloop() # keeps window open until button is pressed
 
+    return choise # stays None if the window is closed
 
 
+def get_user_images(choise):
 
+    root = tk.Tk()
+    root.withdraw() # Hides the small tk window while in file exploror
 
+    image_paths = []
+    # For getting single image
+    if choise == "One image":
+        file_path = filedialog.askopenfilename(
+            title = "Select a wind turbine blade image.",
+            filetypes = [("Images"," ".join("*" + fileTypes for fileTypes in imageTypes)), ("All files", "*.*")]
+        )
+        if file_path: # Empty if window is closed
+            image_paths.append(file_path)
 
+    # For getting images from image folder
+    elif choise == "Image folder":
+        folder_path = filedialog.askdirectory(title="Select the folder with images")
+        if folder_path:
+            # List all files in the directory and filter by valid extensions (case-insensitive)
+            try:
+                for filename in sorted(os.listdir(folder_path)):
+                    if any(filename.lower().endswith(ext) for ext in imageTypes):
+                        image_paths.append(os.path.join(folder_path, filename))
+            except Exception as e:
+                print(f"Error reading folder: {e}")
 
+    root.destroy()
+    return image_paths
 
 
 
@@ -129,6 +167,15 @@ def main_loop():
 
 
 
+
+
+
+
+
+
+
+
+main_loop()
 
 
 
