@@ -3,6 +3,7 @@ import numpy as np
 import tkinter as tk
 from tkinter import filedialog, ttk
 import os
+import OurComputerVision as ocv
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
@@ -26,8 +27,7 @@ def main_loop():
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
         
-        resized = cv2.resize(image,[500,500])
-        cv2.imshow("Original: ", resized)
+        ocv.showImg(image,"Original:")
         pipeline(image)
         cv2.waitKey(0)
         cv2.destroyAllWindows()
@@ -39,6 +39,14 @@ def pipeline(image):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
+
+    lightRemoved = ocv.lightRemoval(image)
+    ocv.showImg(lightRemoved,"lightRemoved")
+
+
+
+
+
 
     return
 
