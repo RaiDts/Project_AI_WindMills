@@ -60,8 +60,11 @@ def main():
 
 
 
-def gausian(): #small
-    return
+def gausian(image, kernel = 5): # insert kernel size
+    image = np.array(image,np.uint8)
+    if not (kernel % 2):  kernel = kernel+1
+    kernel = [kernel,kernel]
+    return cv2.GaussianBlur(image,kernel,0)
 
 
 def contourSegmentation():

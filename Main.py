@@ -40,8 +40,13 @@ def pipeline(image):
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
 
-    lightRemoved = ocv.lightRemoval(image)
-    ocv.showImg(lightRemoved,"lightRemoved")
+    step1 = ocv.lightRemoval(image)
+    step2 = ocv.gausian(step1)
+    step3 = ocv.edging(step2)
+
+    ocv.showImg(step3,"Result")
+
+    
 
 
 
