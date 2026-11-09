@@ -4,12 +4,14 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 import os
 import OurComputerVision as ocv
+import givenRatingPrinter as grp
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
 def main_loop():
     # Open tkinter window for one image or whole image folder to process:
     image_paths = choose_input_menu()
+
     if not image_paths:
         print("No images selected or found.")
         return
@@ -26,7 +28,7 @@ def main_loop():
             │                               ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
-        
+        grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
         ocv.showImg(image,"Original:")
         pipeline(image)
         cv2.waitKey(0)
@@ -43,7 +45,6 @@ def pipeline(image):
     step1 = ocv.lightRemoval(image)
     step2 = ocv.gausian(step1)
     step3 = ocv.edging(step2)
-
     ocv.showImg(step3,"Result")
 
     
