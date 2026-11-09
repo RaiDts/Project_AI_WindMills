@@ -30,20 +30,21 @@ def lightRemoval(img):
 
 
 
-def testingImg(changed,img,NameChanged="changed",Name="OG",sizeX=800,sizeY=600):
-    showImg(img,Name,sizeX=800,sizeY=600)
-    showImg(changed,NameChanged,sizeX=800,sizeY=600)
-
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-
-
 def contourSegmentation(img):
     edged = edging(img)
     contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = img.copy()
     cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     return out
+
+
+
+def testingImg(changed,img,NameChanged="changed",Name="OG",sizeX=800,sizeY=600):
+    showImg(img,Name,sizeX=800,sizeY=600)
+    showImg(changed,NameChanged,sizeX=800,sizeY=600)
+
+    cv2.waitKey(0)
+    cv2.destroyAllWindows()
 
 
 def showImg(img,Name="default",sizeX=800,sizeY=600):
