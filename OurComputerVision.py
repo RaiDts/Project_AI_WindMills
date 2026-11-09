@@ -12,10 +12,9 @@ feature analysis → Machine learning classification"""
 
 
 
-def edging(img):
 
-    blur = cv2.GaussianBlur(img, (5, 5), 1.4)
-    edges = cv2.Canny(blur, 50, 150)
+def edging(img):
+    edges = cv2.Canny(img, 50, 150)
     return edges
 
 
@@ -25,7 +24,8 @@ def lightRemoval(img):
     blur = cv2.GaussianBlur(img,ksize,0)
     #I(x,y)=R(x,y)+S(x,y) where S is shadows  by bluring we wipe out the details. 
     #So by bluring it we get estimated(S)=G*I
-    newImg=np.float32(img)-blur+np.float32(blur).mean()
+    blur32=np.float32(blur)
+    newImg=np.float32(img)*blur32.mean()/np.maximum(blur32,1.0) #I(x,y)/S(x,y) = R(x,y)
     return np.clip(newImg, 0, 255).astype(np.uint8)
 
 
@@ -37,6 +37,15 @@ def testingImg(changed,img,NameChanged="changed",Name="OG",sizeX=800,sizeY=600):
     cv2.waitKey(0)
     cv2.destroyAllWindows()
 
+
+def contourSegmentation(img):
+    edged = edging(img)
+    contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    out = img.copy()
+    cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
+    return out
+
+
 def showImg(img,Name="default",sizeX=800,sizeY=600):
     cv2.namedWindow(Name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(Name, sizeX, sizeY)
@@ -46,13 +55,18 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 
+
+
 def main():
-    file=r"C:\Users\Snollow\Documents\AAU\3_Semester\reblade-data\REBLADE_Rated_Images\REBLADE_Rated_Images\frame_000000.png"
-
-    img=cv2.imread(file,cv2.IMREAD_GRAYSCALE)
-
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
+    img = cv2.imread(str(file))
+    if img is None:
+        raise FileNotFoundError(f"cv2 could not read: {file}")
+    print(img.shape)
+    
     newImg=lightRemoval(img)
-
+    contours = contourSegmentation(newImg)
+    showImg(contours,"Contour Segmentation")
     testingImg(newImg,img,"lightRemoval")
 
 
@@ -67,8 +81,6 @@ def gausian(image, kernel = 5): # insert kernel size
     return cv2.GaussianBlur(image,kernel,0)
 
 
-def contourSegmentation():
-    return
 
 
 
