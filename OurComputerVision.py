@@ -13,8 +13,8 @@ feature analysis → Machine learning classification"""
 
 
 
-def edging(img):
-    edges = cv2.Canny(img, 50, 150)
+def edging(img, lowThreshold=50, highThreshold=150):
+    edges = cv2.Canny(img, lowThreshold, highThreshold)
     return edges
 
 

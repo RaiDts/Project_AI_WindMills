@@ -47,12 +47,6 @@ def pipeline(image):
     step3 = ocv.edging(step2)
     ocv.showImg(step3,"Result")
 
-    
-
-
-
-
-
 
     return
 
