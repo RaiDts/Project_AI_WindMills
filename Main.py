@@ -43,9 +43,10 @@ def pipeline(image):
     """
 
     step1 = ocv.lightRemoval(image)
-    step2 = ocv.gausian(step1)
-    step3 = ocv.edging(step2)
-    ocv.showImg(step3,"Result")
+    step2 = ocv.edging(step1)
+    step3 = ocv.contourSegmentation(step1)
+    ocv.showImg(step2,"Edge Detection")
+    ocv.showImg(step3,"Contour Segmentation")
 
 
     return
