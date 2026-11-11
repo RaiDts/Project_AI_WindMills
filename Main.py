@@ -226,6 +226,17 @@ def get_user_images(choise):
 
 
 
+
+
+
+
+
+
+
+
+
+
+
 main_loop()
 
 

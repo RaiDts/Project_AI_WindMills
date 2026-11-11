@@ -4,7 +4,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 import OurComputerVision as ocv
 
-image_path = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV2.png"
+image_path = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1" \
+".png"
 
 image = cv2.imread(image_path)
 
@@ -14,15 +15,15 @@ if image is None:
 # Konverter billedet til gråtoner
 gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-gray = ocv.lightRemoval(gray)
+enhanced = ocv.lightRemoval(gray)
 
 #forbedring af kontrast vha. CLAHE (Contrast Limited Adaptive Histogram Equalization). Dette hjælper med at fremhæve ridser i billedet.
-clahe = cv2.createCLAHE(
+"""clahe = cv2.createCLAHE(
     clipLimit=2.0,
     tileGridSize=(8, 8)
 )
 
-enhanced = clahe.apply(gray)
+enhanced = clahe.apply(gray)"""
 
 
 

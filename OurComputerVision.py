@@ -2,7 +2,7 @@ import cv2
 # import matplotlib.pyplot
 import sys
 import numpy as np
-
+from matplotlib import pyplot as plt
 
 
 "USE FOR YOLO"
@@ -33,7 +33,7 @@ def lightRemoval(img):
 def contourSegmentation(img):
     edged = edging(img)
     contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    out = img.copy()
+    out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
     cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     return out
 
@@ -56,16 +56,39 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV2.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
     print(img.shape)
+
     
     newImg=lightRemoval(img)
-    contours = contourSegmentation(newImg)
-    showImg(contours,"Contour Segmentation")
+
+    gray = cv2.cvtColor(newImg, cv2.COLOR_BGR2GRAY)
+    equ = cv2.equalizeHist(gray)
+    res = np.hstack((gray, equ))
+
+    edge =  cv2.threshold(equ, 127, 255, cv2.THRESH_BINARY)[1]    
+
+    showImg(res,'res.png')
+    showImg(edge,"Edge Detection")
     testingImg(newImg,img,"lightRemoval")
+
+    plt.figure()
+    plt.hist(img.ravel(),256,[0,256])
+    plt.title("Histogram for original image")
+
+    plt.figure()
+    plt.hist(newImg.ravel(),256,[0,256])
+    plt.title("Histogram for lightRemoval image")
+
+    plt.figure()
+    plt.hist(edge.ravel(),256,[0,256])
+    plt.title("Histogram for edge detection image")
+
+    plt.show()
+
 
 
 
