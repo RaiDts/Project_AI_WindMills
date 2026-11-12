@@ -56,7 +56,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV3.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
@@ -65,15 +65,23 @@ def main():
     
     newImg=lightRemoval(img)
 
+    edgy = edging(newImg)
+
+
+
+
     gray = cv2.cvtColor(newImg, cv2.COLOR_BGR2GRAY)
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
 
-    edge =  cv2.threshold(equ, 127, 255, cv2.THRESH_BINARY)[1]    
+    edge =  cv2.threshold(equ, 100, 255, cv2.THRESH_BINARY)[1]    
 
     showImg(res,'res.png')
     showImg(edge,"Edge Detection")
+    showImg(edgy,"Edgy")
     testingImg(newImg,img,"lightRemoval")
+
+
 
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
