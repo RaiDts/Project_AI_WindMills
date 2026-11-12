@@ -3,8 +3,23 @@ import numpy as np
 import tkinter as tk
 from tkinter import filedialog, ttk
 import os
-import OurComputerVision as ocv
 import givenRatingPrinter as grp
+import OurComputerVision as ocv
+
+########## Switchboard ##########
+# True = it runs, False = its skipped
+RUN_COMPUTER_VISION = True
+# RUN_ANOTHER_ONE = False
+
+if RUN_COMPUTER_VISION:
+    import OurComputerVision as ocv  # only loaded when the switch is on
+    ocv.run()
+"""
+if RUN_ANOTHER_ONE:
+    import OtherFileA as anotherOne
+    a.run()
+"""
+
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
