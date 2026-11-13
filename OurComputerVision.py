@@ -75,7 +75,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV3.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
@@ -83,12 +83,13 @@ def main():
 
     #light removal vs clahe
     newImg=lightRemoval(img)
-    claheTest = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    claheTest = newImg.copy()
+    claheTest = cv2.cvtColor(claheTest, cv2.COLOR_BGR2GRAY)
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     claheTest = clahe.apply(claheTest)
 
 
-    edgy = edging(newImg)
+    edgy = edging(claheTest, 60,152)
 
 
 
@@ -100,11 +101,11 @@ def main():
 
     edge =  cv2.threshold(equ, 100, 255, cv2.THRESH_BINARY)[1]    
 
-    showImg(claheTest,"CLAHE")
+    testingImg(claheTest,img,"CLAHE","Original")
     showImg(res,'res.png')
-    showImg(edge,"Edge Detection")
-    showImg(edgy,"Edgy")
-    testingImg(newImg,img,"lightRemoval")
+    testingImg(edge,claheTest,"Thresholded Histogram Equalization","Original")
+    testingImg(edgy,claheTest,"Edgy","Clahetest")
+    testingImg(claheTest,img,"CLAHE","Original")
 
 
 
@@ -171,9 +172,9 @@ class CompareImageThresholdEdges:
             cv2.rectangle(self.thresh2, (x, y), (x + w, y + h), (255, 0, 0), 2)
 
 
-        #tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
+        tophat = cv2.morphologyEx(self.edges1, cv2.MORPH_TOPHAT, kernel)
 
-        #connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_32S)
+        connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_32S)
 
         
 
