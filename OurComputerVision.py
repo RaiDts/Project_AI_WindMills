@@ -33,28 +33,25 @@ def contourSegmentation(img):
     edged = edging(img)
     contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
-    HighLength = 0
-    HighNum = 0
-    i = 0
-    for contour in contours:
-
-        area = cv2.contourArea(contour)
-        arcLength = cv2.arcLength(contour, closed=True)
 
 
-        if arcLength > HighLength:
-            HighLength = arcLength
-        if arcLength > 2000:
-            np.delete(contours,i)
-        else:
-            i = i+1
-    print("Highest arc length: ",HighLength)
-   
+    # filter out edges
+    filteredContours = [
+        c for c in contours if cv2.arcLength(c, closed=True) <= 1700
+    ]
+    # find the longest contour
+    high_length = max((cv2.arcLength(c, closed=True) for c in filteredContours), default=0)
+    print("Highest arc length:", high_length)
 
     out = img.copy()
-    cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
+    cv2.drawContours(out, filteredContours, -1, (0, 255, 255), 2)
     
     return out
+
+   
+
+    
+    
 
 
 

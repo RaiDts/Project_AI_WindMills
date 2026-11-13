@@ -13,11 +13,10 @@ RUN_COMPUTER_VISION = True
 
 if RUN_COMPUTER_VISION:
     import OurComputerVision as ocv  # only loaded when the switch is on
-    ocv.run()
+    
 """
 if RUN_ANOTHER_ONE:
     import OtherFileA as anotherOne
-    a.run()
 """
 
 
