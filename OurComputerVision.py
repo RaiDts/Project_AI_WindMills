@@ -72,7 +72,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV3.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
@@ -86,7 +86,8 @@ def main():
     claheTest = clahe.apply(claheTest)
 
 
-    edgy = edging(claheTest, 60,152)
+    edgy = edging(claheTest)
+    secondEdgy = edging(newImg)
 
 
 
@@ -102,7 +103,7 @@ def main():
     showImg(res,'res.png')
     testingImg(edge,claheTest,"Thresholded Histogram Equalization","Original")
     testingImg(edgy,claheTest,"Edgy","Clahetest")
-    testingImg(claheTest,img,"CLAHE","Original")
+    testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
 
 
