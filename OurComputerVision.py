@@ -1,5 +1,4 @@
 import cv2 
-# import matplotlib.pyplot
 import sys
 import numpy as np
 from matplotlib import pyplot as plt
@@ -56,14 +55,18 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV3.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
     print(img.shape)
 
-    
+    #light removal vs clahe
     newImg=lightRemoval(img)
+    claheTest = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    claheTest = clahe.apply(claheTest)
+
 
     edgy = edging(newImg)
 
@@ -71,11 +74,13 @@ def main():
 
 
     gray = cv2.cvtColor(newImg, cv2.COLOR_BGR2GRAY)
+    #Testing histogram equalization to see if it helps
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
 
     edge =  cv2.threshold(equ, 100, 255, cv2.THRESH_BINARY)[1]    
 
+    showImg(claheTest,"CLAHE")
     showImg(res,'res.png')
     showImg(edge,"Edge Detection")
     showImg(edgy,"Edgy")
@@ -86,6 +91,10 @@ def main():
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
     plt.title("Histogram for original image")
+
+    plt.figure()
+    plt.hist(claheTest.ravel(),256,[0,256])
+    plt.title("Histogram for CLAHE image")
 
     plt.figure()
     plt.hist(newImg.ravel(),256,[0,256])
@@ -100,14 +109,61 @@ def main():
 
 
 
-
-
-
 def gausian(image, kernel = 5): # insert kernel size
     image = np.array(image,np.uint8)
     if not (kernel % 2):  kernel = kernel+1
     kernel = [kernel,kernel]
     return cv2.GaussianBlur(image,kernel,0)
+
+
+
+"""This Class will be used to find comparisons between edges and thresholded images. 
+The purpose of this is to find the alignment between two images."""
+
+class CompareImageThresholdEdges:
+    def __init__(self,img1,img2):
+        self.img1 = img1
+        self.img2 = img2
+        self.edges1 = edging(img1)
+        self.edges2 = edging(img2)
+        self.thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
+        self.thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
+    def compareImageValueThresholdEdges(img1,img2):
+        """Finding alignments between two images by comparing the edge of one image and the 
+        binaray threshold of the other image."""
+
+    def boxCompare(self):
+        """Finding the bounding box of the two images and comparing them."""
+
+
+        """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
+        The output one gets is 4 elements, the first number is the number of connected components.
+        The second is a Label which is the id of the connected components part.
+        the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
+        the last is the center of the connected components via X and Y (x,y)"""
+        connected2 = cv2.connectedComponentsWithStats(self.thresh2, 8, cv2.CV_32S)
+
+        for i in range(1, connected2[0]):
+            """Given there is need of a rectangle to drawn we take 
+            advantage of the stats component aray the third element of the output."""
+            x, y, w, h, area = connected2[2][i]
+            """Lastly we draw the rectangle using cv2.rectangle function."""
+            cv2.rectangle(self.thresh2, (x, y), (x + w, y + h), (255, 0, 0), 2)
+
+
+        #tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
+
+        #connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_32S)
+
+        
+
+
+        
+    
+
+
+
+
 
 
 
