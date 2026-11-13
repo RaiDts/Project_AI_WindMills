@@ -9,7 +9,10 @@ from matplotlib import pyplot as plt
 feature analysis → Machine learning classification"""
 
 
-
+def trimSide(image):
+    img = np.array(image.copy())
+    trim = img[:,100:-100]
+    return trim
 
 
 def edging(img, lowThreshold=50, highThreshold=150):
@@ -35,16 +38,13 @@ def contourSegmentation(img):
     out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
 
 
-    # filter out edges
-    filteredContours = [
-        c for c in contours if cv2.arcLength(c, closed=True) <= 1700
-    ]
+
     # find the longest contour
-    high_length = max((cv2.arcLength(c, closed=True) for c in filteredContours), default=0)
+    high_length = max((cv2.arcLength(c, closed=True) for c in contours), default=0)
     print("Highest arc length:", high_length)
 
     out = img.copy()
-    cv2.drawContours(out, filteredContours, -1, (0, 255, 255), 2)
+    cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
     return out
 

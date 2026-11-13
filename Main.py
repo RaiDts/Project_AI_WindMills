@@ -55,12 +55,12 @@ def pipeline(image):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
-
-    step1 = ocv.lightRemoval(image)
-    step2 = ocv.edging(step1)
-    step3 = ocv.contourSegmentation(step1)
-    ocv.showImg(step2,"Edge Detection")
-    ocv.showImg(step3,"Contour Segmentation")
+    step1 = ocv.trimSide(image)
+    step2 = ocv.lightRemoval(step1)
+    step3 = ocv.edging(step2)
+    step4 = ocv.contourSegmentation(step3)
+    ocv.showImg(step3,"Edge Detection")
+    ocv.showImg(step4,"Contour Segmentation")
 
 
     return
