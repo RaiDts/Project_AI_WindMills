@@ -44,7 +44,7 @@ def contourSegmentation(img):
     print("Highest arc length:", high_length)
 
     out = img.copy()
-    cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
+    out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
     return out
 
