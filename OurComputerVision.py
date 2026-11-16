@@ -9,6 +9,35 @@ from matplotlib import pyplot as plt
 feature analysis → Machine learning classification"""
 
 
+def advanced_contour_Removal(image,contours):
+    # This function removes wrong contour/edge detections
+    width = image.shape[1]
+    height = image.shape[0]
+      
+    for contour in contours:
+        #Flattens out contour array so the middle is removed
+        flatCnt = contour.reshape(-1,2)
+        pointsX = flatCnt[:,0] # gets x values of all points
+        pointsY = flatCnt[:,1] # gets y values of all points            
+        if (np.ptp(pointsX) > np.ptp(pointsY)): # check if x values of the contour are higher spread than y values
+            x, y, w, h = cv2.boundingrect(contour)
+            polycoeffs = np.polyfit(pointsX, pointsY, deg=2);   
+            expectedY = np.polyval(polycoeffs,pointsX)
+            
+
+
+
+
+    return
+
+
+
+def bilateral(image):
+    # This is slow, so may not be too useful if we want to be fast
+    bilateral = cv2.bilateralFilter(image,-1,30,50)
+    return bilateral
+
+
 def trimSide(image):
     img = np.array(image.copy())
     trim = img[:,100:-100]
@@ -46,7 +75,7 @@ def contourSegmentation(img):
     out = img.copy()
     out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
-    return out
+    return out, contours
 
    
 
