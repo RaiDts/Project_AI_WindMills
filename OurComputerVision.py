@@ -2,11 +2,171 @@ import cv2
 import sys
 import numpy as np
 from matplotlib import pyplot as plt
-
+from numpy.polynomial import Polynomial
 
 "USE FOR YOLO"
 """Camera(Useless) → Greyscale pipeline(Useless) → Edge detection → Contour segmentation → ML
 feature analysis → Machine learning classification"""
+
+
+import cv2
+import numpy as np
+from numpy.polynomial import Polynomial
+
+import cv2
+import numpy as np
+from numpy.polynomial import Polynomial
+
+import cv2
+import numpy as np
+from numpy.polynomial import Polynomial
+
+def advanced_contour_Removal(image, contours):
+    width = image.shape[1]
+    height = image.shape[0]
+    prcCntArr = []
+    
+    # 1. First Pass: Collect all valid smooth contour pieces in the upper half
+    for i, contour in enumerate(contours):
+        flatCnt = contour.reshape(-1, 2)
+        pointsX = flatCnt[:, 0]
+        pointsY = flatCnt[:, 1]
+        
+        if len(np.unique(pointsX)) < 5:
+            continue
+        
+        if not (np.ptp(pointsX) > np.ptp(pointsY)):
+            continue
+            
+        x, y, w, h = cv2.boundingRect(contour)
+        if y > height * 0.5:
+            continue
+
+        polycoeffs = Polynomial.fit(pointsX, pointsY, deg=2)
+        expectedY = polycoeffs(pointsX)
+        meanErrorY = np.mean(np.abs(pointsY - expectedY))
+
+        if meanErrorY > 2:
+            continue 
+
+        # Store contour, error, bbox, points, and its horizontal center (x_center)
+        x_center = x + w / 2
+        prcCntArr.append([i, contour, meanErrorY, [x, y, w, h], pointsX, pointsY, x_center])
+
+    if len(prcCntArr) < 1:
+        print("-- No valid top edge contours found --")
+        return image.copy()
+    
+    # 2. OUTLIER PRUNING: Keep only contours that form a dense, continuous horizontal chain.
+    # This automatically drops isolated stray dots (like the one on the far right).
+    # Sort candidates by their horizontal position (X center)
+    prcCntArr.sort(key=lambda item: item[6])
+    
+    # Filter out fragments that are heavily isolated horizontally from neighbors
+    # (If a fragment is separated by a massive X-gap from all other fragments, drop it)
+    filtered_prcCnt = [prcCntArr[0]]
+    for i in range(1, len(prcCntArr)):
+        gap = prcCntArr[i][6] - prcCntArr[i-1][6]
+        # If the gap between neighboring contour centers is too large (e.g., > 15% of width), 
+        # assume everything after it is an isolated outlier/dot and break/discard.
+        if gap > (width * 0.15):
+            # If our accumulated chain is already substantial, stop adding disconnected right-side noise
+            if len(filtered_prcCnt) >= 2:
+                break
+        filtered_prcCnt.append(prcCntArr[i])
+
+    # 3. Extract points ONLY from the clean, validated main chain
+    all_top_x = np.concatenate([item[4] for item in filtered_prcCnt])
+    all_top_y = np.concatenate([item[5] for item in filtered_prcCnt])
+    
+    # Use a 1st-degree (linear/sloping) fit if the edge is mostly straight, 
+    # or keep deg=2 now that outliers are gone so it won't parabola-arch.
+    master_curve = Polynomial.fit(all_top_x, all_top_y, deg=1) # deg=1 prevents parabolic bowing entirely!
+
+    # 4. Second Pass: Keep ONLY contours whose points closely follow this master curve
+    top_contours = []
+    out = image.copy()
+    
+    for item in prcCntArr:
+        contour = item[1]
+        pX, pY = item[4], item[5]
+        
+        curve_expected_y = master_curve(pX)
+        distances = np.abs(pY - curve_expected_y)
+        
+        if np.mean(distances) < 6:  # Max 6 pixels deviation from trend line
+            top_contours.append(contour)
+
+    # 5. Visualize the Master Curve across the image width
+    plot_x = np.arange(0, width, dtype=np.int32)
+    plot_y = master_curve(plot_x)
+    
+    valid_idx = (plot_y >= 0) & (plot_y < height) & (~np.isnan(plot_y))
+    plot_x = plot_x[valid_idx]
+    plot_y = plot_y[valid_idx].astype(np.int32)
+    
+    curve_points = np.stack((plot_x, plot_y), axis=-1).reshape((-1, 1, 2))
+    cv2.polylines(out, [curve_points], isClosed=False, color=(255, 0, 0), thickness=2)
+
+    # 6. Draw the successfully tracked top edge in GREEN
+    if top_contours:
+        cv2.drawContours(out, top_contours, -1, (0, 255, 0), 2)
+        
+    return out
+
+
+def boxes_almost_overlap_top(box1, box2, pad_x=20, max_downward_shift=3):
+    """
+    Specialized overlap check for the top edge:
+    Allows wide horizontal chaining (pad_x), but strictly restricts 
+    jumping downwards to parallel lines underneath.
+    """
+    x1, y1, w1, h1 = box1
+    x2, y2, w2, h2 = box2
+
+    # Horizontal check with padding
+    overlap_x = (x1 - pad_x <= x2 + w2) and (x2 - pad_x <= x1 + w1)
+    
+    # Vertical check: Prevent jumping down significantly. 
+    # box2 cannot be much lower than box1 (+max_downward_shift pixels)
+    # and they must share a vertical band.
+    vertical_diff = y2 - y1
+    is_not_too_low = vertical_diff <= max_downward_shift
+    
+    # Also ensure they don't drift completely apart vertically
+    overlap_y = abs(y1 - y2) <= 8 and (y1 - 5 <= y2 + h2)
+    
+    return overlap_x and is_not_too_low and overlap_y
+
+
+def get_top_connected_group(seed_index, prcCntArr, pad_x=25):
+    """Finds top edge contours while strictly preventing downward bleeding."""
+    visited = {seed_index}
+    queue = [seed_index]
+    group = []
+
+    while queue:
+        curr_idx = queue.pop(0)
+        group.append(prcCntArr[curr_idx])
+        curr_box = prcCntArr[curr_idx][3]  # [x, y, w, h]
+
+        for other_idx, other_item in enumerate(prcCntArr):
+            if other_idx not in visited:
+                # Use stricter downward restriction for the top edge
+                if boxes_almost_overlap_top(curr_box, other_item[3], pad_x=pad_x, max_downward_shift=4):
+                    visited.add(other_idx)
+                    queue.append(other_idx)
+
+    return group
+
+
+
+
+
+def bilateral(image):
+    # This is slow, so may not be too useful if we want to be fast
+    bilateral = cv2.bilateralFilter(image,-1,30,50)
+    return bilateral
 
 
 def trimSide(image):
@@ -46,7 +206,7 @@ def contourSegmentation(img):
     out = img.copy()
     out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
-    return out
+    return out, contours
 
    
 
