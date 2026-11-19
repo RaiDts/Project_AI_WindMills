@@ -9,18 +9,6 @@ from numpy.polynomial import Polynomial
 feature analysis → Machine learning classification"""
 
 
-import cv2
-import numpy as np
-from numpy.polynomial import Polynomial
-
-import cv2
-import numpy as np
-from numpy.polynomial import Polynomial
-
-import cv2
-import numpy as np
-from numpy.polynomial import Polynomial
-
 def advanced_contour_Removal(image, contours):
     width = image.shape[1]
     height = image.shape[0]
@@ -232,7 +220,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000168_BV2.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
     img = cv2.imread(str(file))
     if img is None:
         raise FileNotFoundError(f"cv2 could not read: {file}")
@@ -260,17 +248,17 @@ def main():
     res = np.hstack((gray, equ))
 
     edge =  cv2.threshold(equ, 130, 255, cv2.THRESH_BINARY_INV)[1]    
-    """testingImg(claheTest,img,"CLAHE","Original")
+    testingImg(claheTest,img,"CLAHE","Original")
     showImg(res,'res.png')
     testingImg(edge,claheTest,"Thresholded Histogram Equalization","Original")
     testingImg(edgy,claheTest,"Edgy","Clahetest")
-    testingImg(secondEdgy,edgy,"Second Edgy","edgy")"""
+    testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
     comp = CompareImageThresholdEdges(newImg,edge)
-    img1Zoom,img2Zoom = comp.compareImageValueThresholdEdges(newImg,edge)
-    testingImg(img1Zoom,img2Zoom,"Zoom","img")
+    img1Zoom,data = comp.boxCompare()
+    testingImg(img1Zoom,edgy,"Zoom","img")
 
-    """plt.figure()
+    plt.figure()
     plt.hist(img.ravel(),256,[0,256])
     plt.title("Histogram for original image")
 
@@ -286,7 +274,7 @@ def main():
     plt.hist(edge.ravel(),256,[0,256])
     plt.title("Histogram for edge detection image")
 
-    plt.show()"""
+    plt.show()
 
 
 
@@ -312,9 +300,13 @@ class CompareImageThresholdEdges:
         self.thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
     
     
-    def compareImageValueThresholdEdges(self, img1, img2):
+    def compareImageValueThresholdEdges(self):
         """Finding alignments between two images by comparing the edge of one image and the 
         binaray threshold of the other image."""
+        img1=self.img1
+        img2=self.img2
+
+
 
         boxed,data = self.boxCompare()
 
@@ -335,14 +327,24 @@ class CompareImageThresholdEdges:
 
         print(f'pixexl size is from:{x,y} to {x+w,y+h}')
 
-        size=150
+        size=200
+        print(f'x length is: {x+w-x}')
+        print(f'y length is: {y+h-y}')
+        print(f'the size is: {size}')
         if (x+w-x)<size and (y+h-y)<size:
             print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
 
         else:
             print("CATEGORY 3 OR 4")
 
-        return trim1,trim2
+        connected1=cv2.connectedComponentsWithStats(trim1)
+        connected2=cv2.connectedComponents(trim2)
+        """
+        for i in range(y+h):
+            for j in range(x+w):
+               """ 
+        return       
+        
 
 
 
