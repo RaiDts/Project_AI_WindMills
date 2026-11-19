@@ -317,6 +317,8 @@ def main():
         raise FileNotFoundError(f"cv2 could not read: {file}")
     print(img.shape)
 
+    img = trimSide(img)
+
     #light removal vs clahe
     newImg=lightRemoval(img)
     claheTest = newImg.copy()
@@ -336,15 +338,16 @@ def main():
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
 
-    edge =  cv2.threshold(equ, 100, 255, cv2.THRESH_BINARY)[1]    
-
+    edge =  cv2.threshold(equ, 130, 255, cv2.THRESH_BINARY_INV)[1]    
     testingImg(claheTest,img,"CLAHE","Original")
     showImg(res,'res.png')
     testingImg(edge,claheTest,"Thresholded Histogram Equalization","Original")
     testingImg(edgy,claheTest,"Edgy","Clahetest")
     testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
-
+    comp = CompareImageThresholdEdges(newImg,edge)
+    img1Zoom,data = comp.boxCompare()
+    testingImg(img1Zoom,edgy,"Zoom","img")
 
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
@@ -386,9 +389,63 @@ class CompareImageThresholdEdges:
         self.edges2 = edging(img2)
         self.thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
         self.thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
-    def compareImageValueThresholdEdges(img1,img2):
+    
+    
+    def compareImageValueThresholdEdges(self):
         """Finding alignments between two images by comparing the edge of one image and the 
         binaray threshold of the other image."""
+        img1=self.img1
+        img2=self.img2
+
+
+
+        boxed,data = self.boxCompare()
+
+        bigArea = 0
+        areaKey = 0
+        for i in range(len(data)):
+            x,y,w,h,area = data[i]
+            if (area>bigArea):
+                bigArea=area
+                areaKey=i
+
+        x,y,w,h,area = data[areaKey]
+        trim1=img1.copy()
+        trim2=img2.copy()
+        trim1 = trim1[y:y+h,x:x+w]
+        trim2 = trim2[y:y+h,x:x+w]
+
+
+        print(f'pixexl size is from:{x,y} to {x+w,y+h}')
+
+        size=200
+        print(f'x length is: {x+w-x}')
+        print(f'y length is: {y+h-y}')
+        print(f'the size is: {size}')
+        if (x+w-x)<size and (y+h-y)<size:
+            print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
+
+        else:
+            print("CATEGORY 3 OR 4")
+
+        connected1=cv2.connectedComponentsWithStats(trim1)
+        connected2=cv2.connectedComponents(trim2)
+        """
+        for i in range(y+h):
+            for j in range(x+w):
+               """ 
+        return       
+        
+
+
+
+        
+
+
+        
+
+        
+
 
     def boxCompare(self):
         """Finding the bounding box of the two images and comparing them."""
@@ -399,19 +456,61 @@ class CompareImageThresholdEdges:
         The second is a Label which is the id of the connected components part.
         the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
         the last is the center of the connected components via X and Y (x,y)"""
-        connected2 = cv2.connectedComponentsWithStats(self.thresh2, 8, cv2.CV_32S)
-
-        for i in range(1, connected2[0]):
-            """Given there is need of a rectangle to drawn we take 
-            advantage of the stats component aray the third element of the output."""
-            x, y, w, h, area = connected2[2][i]
-            """Lastly we draw the rectangle using cv2.rectangle function."""
-            cv2.rectangle(self.thresh2, (x, y), (x + w, y + h), (255, 0, 0), 2)
-
-
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         tophat = cv2.morphologyEx(self.edges1, cv2.MORPH_TOPHAT, kernel)
 
         connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_32S)
+
+        overlapConfirmation = False
+        overlapCount =0
+        overlapArr=[]
+        for i in range(1, connected1[0]):
+            x,y,w,h,area = connected1[2][i]
+        
+
+            j=0
+            while j < len(overlapArr):
+                ox,oy,ow,oh,oarea = overlapArr[j]
+                
+                if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y:
+
+                    newX = min(x, ox)
+                    newY = min(y, oy)
+                    newW = max(x + w, ox + ow) - newX
+                    newH = max(y + h, oy + oh) - newY
+                    x,y,w,h,area=newX,newY,newW,newH,area+oarea
+                    overlapArr.pop(j)         
+                    overlapConfirmation = True
+                    overlapCount += 1
+                    j=0
+                else:
+                    j+=1
+            
+            overlapArr.append((x,y,w,h,area))
+
+        data=[]
+        out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR) 
+        for (x, y, w, h, area) in overlapArr:
+            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
+            data.append((x,y,w,h,area))
+
+
+        print("Overlap Confirmation:",overlapConfirmation)
+        print("Overlap Count:",overlapCount)
+
+                
+            
+
+
+
+        return out,data
+    
+        
+        
+        
+            
+
+            
 
         
 

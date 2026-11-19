@@ -69,6 +69,20 @@ def pipeline(image):
     ocv.showImg(step6,"Filtered Contours")
 
 
+
+    """
+    gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
+    equ = cv2.equalizeHist(gray)
+    res = np.hstack((gray, equ))
+
+    edge =  cv2.threshold(equ, 130, 255, cv2.THRESH_BINARY_INV)[1]    
+
+    gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
+    comp = ocv.CompareImageThresholdEdges(step2,edge)
+    img1Zoom,img2Zoom = comp.compareImageValueThresholdEdges(step2,edge)
+    ocv.showImg(img1Zoom,"Zoom1")
+    ocv.showImg(img2Zoom,"Zoom2")"""
+
     return
 
 
