@@ -10,9 +10,10 @@ feature analysis → Machine learning classification"""
 
 
 def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset = 10, MCmaxlinefit = 120 ,preventRecursion = False):
-    removeOutliers = 50 # contours which are more than this amount of pixels away from other contours will not affect the master curve
+    
     width = image.shape[1] # width of image
     height = image.shape[0] # height of image
+    removeOutliers = 500 # contours which are more than this amount of pixels away from other contours will not affect the master curve
     prcCntArr = [] # array which will eventually hold the processed contours
     
     for i, contour in enumerate(contours):
@@ -23,7 +24,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         if len(np.unique(pointsX)) < 3: # confirming this specific contour has more than 5 x points to define it
             continue                    # this is important as to fit a polynomial we need at least 3, so 5 increases the accuracy.
         
-        if not (np.ptp(pointsX) > np.ptp(pointsY)*0.8): # ensures that the contour is wider than it is tall
+        if not (np.ptp(pointsX) > np.ptp(pointsY)*1.2): # ensures that the contour is wider than it is tall
             continue
             
         x, y, w, h = cv2.boundingRect(contour) # makes a bounding box, to find the location, width and height of the contour
@@ -57,7 +58,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     
     # Sort candidates by their horizontal position (X position)
     prcCntArr.sort(key=lambda item: item[3][0])
-
+    print("contours left: ",len(prcCntArr))
     # Enforce single Y per X and remove lower stacked contours
     filtered_prcCnt = [] # array to hold clean non-overlapping top contours
     claimedX = set() # tracks X coordinates already claimed by higher contours, set() allows for only unique values, no duplicates.
@@ -114,28 +115,27 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     rmvdprcCnt = [] 
 
     for i, item in enumerate(filtered_prcCnt): # iterate over the current contour list
-        # check for first and last item
-        has_prev = i > 0
-        has_next = i < len(filtered_prcCnt) - 1
-
         currX, currY, currW, currH = item[3] # bbox of current contour
+        currMid = currX+(currW/2)
+        neighbors = 0
 
-        closeToPrev = True
-        if has_prev:
-            prevX, prevY, prevW, prevH = filtered_prcCnt[i - 1][3] # previous contour bbox
-            gapBetweenX = max(0,currX - (prevX + prevW)) # checks how much pixel space is between the x values, min val of 0
-        
-            gapBetweenY = max(0, currY - (prevY + prevH), prevY - (currY + currH)) # checks if y is higher or lower than previous
-            closeToPrev = np.sqrt(gapBetweenX**2+gapBetweenY**2) < removeOutliers #we check the distance from one contour to the other
+        for j, neighborItem in enumerate(filtered_prcCnt):
+            if i == j: continue # we shouldn't check if our current contour is neighbor to itself
+            nX, nY, nW, nH = neighborItem[3]
+            nMid = nX+(nW/2)
+            xDist = abs(currMid-nMid)
+            xDistBounds = max(xDist-(currW/2)-(nW/2),0)
+            if xDistBounds > removeOutliers: # check if this neighbor is within acceptable x range
+                continue
 
-        closeToNext = True
-        if has_next:
-            nextX, nextY, _, nextH = filtered_prcCnt[i + 1][3] # next contour left edge
-            gapBetweenX = max(0,nextX - (currX + currW)) # checks how much pixel space is between the x values, min val of 0
-            gapBetweenY = max(0, nextY - (currY + currH), currY - (nextY + nextH)) # checks if y is higher or lower than next
-            closeToNext = np.sqrt(gapBetweenX**2+gapBetweenY**2) < removeOutliers
+            
+            yDist = abs((currY+currH/2) - (nY+nH/2))
+            yDistBounds = max(yDist-(currH/2)-(nH/2),0)
+            if yDistBounds <= removeOutliers: # check if this neighbor is within acceptable y range
+                neighbors += 1
 
-        if closeToPrev and closeToNext:
+        print("Contour: ",i," x = ",currX+(currH/2),"Neighbors: ",neighbors)
+        if neighbors >= 2:
             rmvdprcCnt.append(item) # keep contour if close to its neighbors
 
     filtered_prcCnt = rmvdprcCnt # replace with distance-filtered list
