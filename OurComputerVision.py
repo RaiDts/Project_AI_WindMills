@@ -248,9 +248,9 @@ def bilateral(image):
     return bilateral
 
 
-def trimSide(image):
+def trimSide(image,sideLength=100):
     img = np.array(image.copy())
-    trim = img[:,100:-100]
+    trim = img[:,sideLength:-sideLength]
     return trim
 
 
@@ -312,24 +312,31 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 def main():
     file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
+    file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
     img = cv2.imread(str(file))
-    if img is None:
-        raise FileNotFoundError(f"cv2 could not read: {file}")
+    imgFrame2 = cv2.imread(str(file2))
+    if img  is None:
+        raise FileNotFoundError(f"cv2 could not read: {file} or {file2}")
+    if imgFrame2 is None:
+        raise FileNotFoundError(f"cv2 could not read: {file} or {file2}")
     print(img.shape)
+    print(imgFrame2.shape)
 
-    img = trimSide(img)
+    img2=img.copy()
+    img = trimSide(img2,sideLength=410)
+    imgFrame2 = trimSide(imgFrame2,sideLength=410)
+    testingImg(img,imgFrame2,"frame1","frame2")
 
     #light removal vs clahe
     newImg=lightRemoval(img)
-    claheTest = newImg.copy()
+    claheTest = img.copy()
     claheTest = cv2.cvtColor(claheTest, cv2.COLOR_BGR2GRAY)
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     claheTest = clahe.apply(claheTest)
 
 
-    edgy = edging(claheTest)
+    edgy = edging(claheTest,50,255)
     secondEdgy = edging(newImg)
-
 
 
 
@@ -349,6 +356,7 @@ def main():
     img1Zoom,data = comp.boxCompare()
     testingImg(img1Zoom,edgy,"Zoom","img")
 
+    
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
     plt.title("Histogram for original image")
@@ -438,15 +446,6 @@ class CompareImageThresholdEdges:
         
 
 
-
-        
-
-
-        
-
-        
-
-
     def boxCompare(self):
         """Finding the bounding box of the two images and comparing them."""
 
@@ -497,11 +496,6 @@ class CompareImageThresholdEdges:
 
         print("Overlap Confirmation:",overlapConfirmation)
         print("Overlap Count:",overlapCount)
-
-                
-            
-
-
 
         return out,data
     
