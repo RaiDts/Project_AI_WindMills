@@ -9,151 +9,242 @@ from numpy.polynomial import Polynomial
 feature analysis → Machine learning classification"""
 
 
-def advanced_contour_Removal(image, contours):
-    width = image.shape[1]
-    height = image.shape[0]
-    prcCntArr = []
+def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset = 10, MCmaxlinefit = 120 ,preventRecursion = False):
+    removeOutliers = 50 # contours which are more than this amount of pixels away from other contours will not affect the master curve
+    width = image.shape[1] # width of image
+    height = image.shape[0] # height of image
+    prcCntArr = [] # array which will eventually hold the processed contours
     
-    # 1. First Pass: Collect all valid smooth contour pieces in the upper half
     for i, contour in enumerate(contours):
-        flatCnt = contour.reshape(-1, 2)
-        pointsX = flatCnt[:, 0]
-        pointsY = flatCnt[:, 1]
+        flatCnt = contour.reshape(-1, 2) # flattening the array 
+        pointsX = flatCnt[:, 0] # getting x points for the current contour
+        pointsY = flatCnt[:, 1] # getting y points for the current contour
         
-        if len(np.unique(pointsX)) < 5:
-            continue
+        if len(np.unique(pointsX)) < 3: # confirming this specific contour has more than 5 x points to define it
+            continue                    # this is important as to fit a polynomial we need at least 3, so 5 increases the accuracy.
         
-        if not (np.ptp(pointsX) > np.ptp(pointsY)):
+        if not (np.ptp(pointsX) > np.ptp(pointsY)*0.8): # ensures that the contour is wider than it is tall
             continue
             
-        x, y, w, h = cv2.boundingRect(contour)
-        if y > height * 0.5:
+        x, y, w, h = cv2.boundingRect(contour) # makes a bounding box, to find the location, width and height of the contour
+        if y > height * 0.5: # filters out anything in the lower half of the image
             continue
 
-        polycoeffs = Polynomial.fit(pointsX, pointsY, deg=2)
-        expectedY = polycoeffs(pointsX)
-        meanErrorY = np.mean(np.abs(pointsY - expectedY))
+        polycoeffs = Polynomial.fit(pointsX, pointsY, deg=2) # fits a 2nd degree polynomial to the contour, to check how jagged the contour is
+        expectedY = polycoeffs(pointsX)                      # gets the expected y values from the polynomial for the given x values
+        meanErrorY = np.mean(np.abs(pointsY - expectedY))    # checks how far off the actual y values are from the expected y values
 
-        if meanErrorY > 2:
+        if meanErrorY > jaggedError:  # if there is a high error then we skip this contour
             continue 
 
-        # Store contour, error, bbox, points, and its horizontal center (x_center)
-        x_center = x + w / 2
-        prcCntArr.append([i, contour, meanErrorY, [x, y, w, h], pointsX, pointsY, x_center])
+        # Stores contour, error, bbox and points
+        prcCntArr.append([i, contour, meanErrorY, [x, y, w, h], pointsX, pointsY])
 
     if len(prcCntArr) < 1:
         print("-- No valid top edge contours found --")
-        return image.copy()
+        if preventRecursion:
+            return image.copy(), False
+        else:
+            print("Searching for lower edge...")
+            flipped = flip_all_contours(contours, height)
+            output, detection = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            if detection:
+                print("Found edge")
+            else:
+                print("No edge found - don't use advanced contour result.") 
+            return cv2.flip(output,0), detection
+        
     
-    # 2. OUTLIER PRUNING: Keep only contours that form a dense, continuous horizontal chain.
-    # This automatically drops isolated stray dots (like the one on the far right).
-    # Sort candidates by their horizontal position (X center)
-    prcCntArr.sort(key=lambda item: item[6])
-    
-    # Filter out fragments that are heavily isolated horizontally from neighbors
-    # (If a fragment is separated by a massive X-gap from all other fragments, drop it)
-    filtered_prcCnt = [prcCntArr[0]]
-    for i in range(1, len(prcCntArr)):
-        gap = prcCntArr[i][6] - prcCntArr[i-1][6]
-        # If the gap between neighboring contour centers is too large (e.g., > 15% of width), 
-        # assume everything after it is an isolated outlier/dot and break/discard.
-        if gap > (width * 0.15):
-            # If our accumulated chain is already substantial, stop adding disconnected right-side noise
-            if len(filtered_prcCnt) >= 2:
+    # Sort candidates by their horizontal position (X position)
+    prcCntArr.sort(key=lambda item: item[3][0])
+
+    # Enforce single Y per X and remove lower stacked contours
+    filtered_prcCnt = [] # array to hold clean non-overlapping top contours
+    claimedX = set() # tracks X coordinates already claimed by higher contours, set() allows for only unique values, no duplicates.
+
+
+    for current in prcCntArr: # loop through all candidate contours
+        idx, contour, _ , bbox, pointsX, pointsY = current #gathering the data from prcCntArr
+        cx, cy, cw, ch = bbox #forming bbox values
+
+        # First we check if the current contour is located at a higher position (lower y val) than previous contours
+        AboveExisting = False
+        for existing in filtered_prcCnt:
+            ex, ey, ew, eh = existing[3] #existing bbox
+            overlapX = min(cx + cw, ex + ew) - max(cx, ex) #checks if we have an x overlap with previous contours
+            if overlapX > 0 and cy < ey:
+                AboveExisting = True
                 break
-        filtered_prcCnt.append(prcCntArr[i])
+        
+        if AboveExisting:
+            # Trim claimed X points from lower contours already in filtered_prcCnt
+            currentXpoints = spanXset(pointsX) #spans the whole contour, and allows only unique x values
+            updated_existing = []
+            for existing in filtered_prcCnt:
+                epointsX = existing[4]
+                epointsY = existing[5]
+                keepMask = ~np.isin(epointsX, list(currentXpoints)) # checks if existingPointsX are in the current contour
+                if np.sum(keepMask) >= 3: # keep contour only if more or equal to 3 points remain
+                    existing = list(existing) # ensuring existing is a list and not a tuple
+                    existing[4] = epointsX[keepMask] #only allows the points which are not in a higher contour
+                    existing[5] = epointsY[keepMask] #only allows the points which are not in a higher contour
+                    updated_existing.append(existing)
+            filtered_prcCnt = updated_existing    
+        
+            # Then we also add the current contour to the existing array
+            filtered_prcCnt.append(current)
+            claimedX.update(currentXpoints) # mark the full spanned X range of this higher contour as claimed
 
-    # 3. Extract points ONLY from the clean, validated main chain
-    all_top_x = np.concatenate([item[4] for item in filtered_prcCnt])
-    all_top_y = np.concatenate([item[5] for item in filtered_prcCnt])
-    
-    # Use a 1st-degree (linear/sloping) fit if the edge is mostly straight, 
-    # or keep deg=2 now that outliers are gone so it won't parabola-arch.
-    master_curve = Polynomial.fit(all_top_x, all_top_y, deg=1) # deg=1 prevents parabolic bowing entirely!
+        else:
+            # Drop points in current contour that already have a higher contour's Y at that X
+            keepMask = ~np.isin(pointsX, list(claimedX))
+            trimPX = pointsX[keepMask]
+            trimPY = pointsY[keepMask]
 
-    # 4. Second Pass: Keep ONLY contours whose points closely follow this master curve
-    top_contours = []
-    out = image.copy()
+            if len(trimPX) >= 3:
+                trimCurrent = list(current)
+                trimCurrent[4] = trimPX
+                trimCurrent[5] = trimPY
+                filtered_prcCnt.append(trimCurrent)
+                claimedX.update(spanXset(trimPX))
+
+    # next we filter based on how close each contour is to each other, but we need to sort it again
+    filtered_prcCnt.sort(key=lambda item: item[3][0])
+
+    rmvdprcCnt = [] 
+
+    for i, item in enumerate(filtered_prcCnt): # iterate over the current contour list
+        # check for first and last item
+        has_prev = i > 0
+        has_next = i < len(filtered_prcCnt) - 1
+
+        currX, currY, currW, currH = item[3] # bbox of current contour
+
+        closeToPrev = True
+        if has_prev:
+            prevX, prevY, prevW, prevH = filtered_prcCnt[i - 1][3] # previous contour bbox
+            gapBetweenX = max(0,currX - (prevX + prevW)) # checks how much pixel space is between the x values, min val of 0
+        
+            gapBetweenY = max(0, currY - (prevY + prevH), prevY - (currY + currH)) # checks if y is higher or lower than previous
+            closeToPrev = np.sqrt(gapBetweenX**2+gapBetweenY**2) < removeOutliers #we check the distance from one contour to the other
+
+        closeToNext = True
+        if has_next:
+            nextX, nextY, _, nextH = filtered_prcCnt[i + 1][3] # next contour left edge
+            gapBetweenX = max(0,nextX - (currX + currW)) # checks how much pixel space is between the x values, min val of 0
+            gapBetweenY = max(0, nextY - (currY + currH), currY - (nextY + nextH)) # checks if y is higher or lower than next
+            closeToNext = np.sqrt(gapBetweenX**2+gapBetweenY**2) < removeOutliers
+
+        if closeToPrev and closeToNext:
+            rmvdprcCnt.append(item) # keep contour if close to its neighbors
+
+    filtered_prcCnt = rmvdprcCnt # replace with distance-filtered list
+
+    if not filtered_prcCnt:
+        print("-- All candidates filtered out --") # techincally an error, shouldn't happen.
+        return image.copy(), False
+
+    # Extract points ONLY from the clean, validated main chain
+    all_top_x = np.concatenate([item[4] for item in filtered_prcCnt]) # combines all x points from filtered contours
+    all_top_y = np.concatenate([item[5] for item in filtered_prcCnt]) # combines all y points from filtered contours
     
-    for item in prcCntArr:
+    # Fit a master curve across all top filtered points now that lower duplicates are gone
+    master_curve = Polynomial.fit(all_top_x, all_top_y, deg = 2) # fits a 2nd degree polynomial as the master trend line
+
+    # with the master_curve we need to check if it is accurate, we know the curve should be close to a straight line
+    master_line = Polynomial.fit(all_top_x,all_top_y, deg = 1) # straight line through the points
+
+    plot_x = np.arange(0, width, dtype=np.int32) # generate all x coordinates across image width
+
+    #checking if the line and curve match closely
+    Mcurve_Mline_fit = np.mean(np.abs(master_curve(plot_x)-master_line(plot_x)))
+    print("Advanced Contour Master Curve to Master line fit is: ",Mcurve_Mline_fit)
+
+    if Mcurve_Mline_fit >  MCmaxlinefit: # checks if the a coefficient of the master curve is higher than allowed
+        print("Coefficient error - polynomial doesn't fit.")
+        if preventRecursion:
+            trustBool = False 
+        else:
+            print("Looking for bottom edge instead...")
+            flipped = flip_all_contours(contours, height) # flips all contours vertically
+            output, detection = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            if detection:
+                print("Found edge")
+            else:
+                print("No edge found - don't use advanced contour result.") 
+            return cv2.flip(output,0), detection
+    else: trustBool = True
+            
+    # Second Pass: Keep ONLY contours whose points closely follow this master curve
+    top_contours = [] # array for final accepted contours matching the curve
+    out = image.copy() # create a copy of the image to draw on
+    
+    for item in prcCntArr: # check all original valid candidates against the master curve
         contour = item[1]
         pX, pY = item[4], item[5]
         
-        curve_expected_y = master_curve(pX)
-        distances = np.abs(pY - curve_expected_y)
+        curve_expected_y = master_curve(pX) # get expected y from master curve for this contour's x points
+        distances = np.abs(pY - curve_expected_y) # calculate absolute distance from master curve
         
-        if np.mean(distances) < 6:  # Max 6 pixels deviation from trend line
-            top_contours.append(contour)
+        if np.mean(distances) < MCAllowedOffset:  # Max pixel deviation from the master curve
+            top_contours.append(contour) # accept contour if it closely follows the master trend line
 
-    # 5. Visualize the Master Curve across the image width
-    plot_x = np.arange(0, width, dtype=np.int32)
-    plot_y = master_curve(plot_x)
-    
-    valid_idx = (plot_y >= 0) & (plot_y < height) & (~np.isnan(plot_y))
-    plot_x = plot_x[valid_idx]
-    plot_y = plot_y[valid_idx].astype(np.int32)
-    
-    curve_points = np.stack((plot_x, plot_y), axis=-1).reshape((-1, 1, 2))
-    cv2.polylines(out, [curve_points], isClosed=False, color=(255, 0, 0), thickness=2)
+    # Visualize the Master Curve and Master Line across the image width:
 
-    # 6. Draw the successfully tracked top edge in GREEN
+    # 1. Master Curve (deg=2) in BLUE
+    curve_y = master_curve(plot_x) # evaluate master curve at every x coordinate
+    valid_curve = (curve_y >= 0) & (curve_y < height) & (~np.isnan(curve_y)) # filter valid points within image bounds
+    curve_points = np.stack((plot_x[valid_curve], curve_y[valid_curve].astype(np.int32)), axis=-1).reshape((-1, 1, 2)) # format points for cv2.polylines
+    cv2.polylines(out, [curve_points], isClosed=False, color=(255, 0, 0), thickness=2) # draw master curve in BLUE
+
+    # 2. Master Line (deg=1) in YELLOW (or use (128, 128, 128) for GRAY)
+    line_y = master_line(plot_x) # evaluate master line at every x coordinate
+    valid_line = (line_y >= 0) & (line_y < height) & (~np.isnan(line_y)) # filter valid points within image bounds
+    line_points = np.stack((plot_x[valid_line], line_y[valid_line].astype(np.int32)), axis=-1).reshape((-1, 1, 2)) # format line points for cv2.polylines
+    cv2.polylines(out, [line_points], isClosed=False, color=(100, 170, 200), thickness=2) # draw master line in orange ish color
+
+    # Draw the successfully tracked top edge in RED
     if top_contours:
-        cv2.drawContours(out, top_contours, -1, (0, 255, 0), 2)
+        cv2.drawContours(out, top_contours, -1, (0, 0, 255), 2) # draw filtered top contours in Red (these contours are the ones to be removed)
+
+    if filtered_prcCnt:
+        # Draw in the trimmed and filtered contours, which will also be removed, but these helped create the master curve
+        for item in filtered_prcCnt:
+            tx, ty = item[4], item[5]
+            if len(tx) > 0:
+                trimmed_pts = np.stack((tx.astype(np.int32), ty.astype(np.int32)), axis=-1).reshape((-1, 1, 2))
+                cv2.polylines(out, [trimmed_pts], isClosed=False, color=(255, 255, 0), thickness=2)
         
-    return out
+    return out, trustBool
 
 
-def boxes_almost_overlap_top(box1, box2, pad_x=20, max_downward_shift=3):
-    """
-    Specialized overlap check for the top edge:
-    Allows wide horizontal chaining (pad_x), but strictly restricts 
-    jumping downwards to parallel lines underneath.
-    """
-    x1, y1, w1, h1 = box1
-    x2, y2, w2, h2 = box2
+def spanXset(xVal, tol=0):
+    if len(xVal) == 0:
+        return set()
+    x_min = int(np.min(xVal)) - tol
+    x_max = int(np.max(xVal)) + tol
+    return set(range(x_min, x_max + 1))
 
-    # Horizontal check with padding
-    overlap_x = (x1 - pad_x <= x2 + w2) and (x2 - pad_x <= x1 + w1)
+
+def flip_contour_vertically(contour, height):
+    # Vertically mirrors/flips a contour array 
     
-    # Vertical check: Prevent jumping down significantly. 
-    # box2 cannot be much lower than box1 (+max_downward_shift pixels)
-    # and they must share a vertical band.
-    vertical_diff = y2 - y1
-    is_not_too_low = vertical_diff <= max_downward_shift
-    
-    # Also ensure they don't drift completely apart vertically
-    overlap_y = abs(y1 - y2) <= 8 and (y1 - 5 <= y2 + h2)
-    
-    return overlap_x and is_not_too_low and overlap_y
+    flipped_cnt = contour.copy()
+    # Flips the Y coordinate: new_y = height - 1 - old_y.
+    flipped_cnt[:, 0, 1] = height - 1 - flipped_cnt[:, 0, 1] 
+    return flipped_cnt
 
-
-def get_top_connected_group(seed_index, prcCntArr, pad_x=25):
-    """Finds top edge contours while strictly preventing downward bleeding."""
-    visited = {seed_index}
-    queue = [seed_index]
-    group = []
-
-    while queue:
-        curr_idx = queue.pop(0)
-        group.append(prcCntArr[curr_idx])
-        curr_box = prcCntArr[curr_idx][3]  # [x, y, w, h]
-
-        for other_idx, other_item in enumerate(prcCntArr):
-            if other_idx not in visited:
-                # Use stricter downward restriction for the top edge
-                if boxes_almost_overlap_top(curr_box, other_item[3], pad_x=pad_x, max_downward_shift=4):
-                    visited.add(other_idx)
-                    queue.append(other_idx)
-
-    return group
-
+def flip_all_contours(contours, height):
+    #Flips a list of contours vertically.
+    newContours = [flip_contour_vertically(cnt, height) for cnt in contours]
+    return newContours
 
 
 
 
 def bilateral(image):
     # This is slow, so may not be too useful if we want to be fast
-    bilateral = cv2.bilateralFilter(image,-1,30,50)
+    bilateral = cv2.bilateralFilter(image,7,30,20)
     return bilateral
 
 
