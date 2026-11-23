@@ -55,7 +55,7 @@ def pipeline(image):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
-    step1 = ocv.trimSide(image)
+    step1 = ocv.trimSide(image,410)
     step2 = ocv.lightRemoval(step1)
     step3 = ocv.bilateral(step2)
     step4 = ocv.edging(step3)
@@ -70,8 +70,8 @@ def pipeline(image):
 
 
 
-    """
-    gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
+    
+    """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
 
@@ -79,8 +79,8 @@ def pipeline(image):
 
     gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
     comp = ocv.CompareImageThresholdEdges(step2,edge)
-    img1Zoom,img2Zoom = comp.compareImageValueThresholdEdges(step2,edge)
-    ocv.showImg(img1Zoom,"Zoom1")
+    img1Zoom,img2Zoom = comp.compareImageValueThresholdEdges()
+    ocv.showImg(img1Zoom,"Zoom1 Thresholded Gray and Rect")
     ocv.showImg(img2Zoom,"Zoom2")"""
 
     return

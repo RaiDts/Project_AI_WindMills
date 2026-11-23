@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import OurComputerVision as ocv
 
-image_path = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1" \
+image_path = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000140_BV1" \
 ".png"
 
 image = cv2.imread(image_path)
@@ -31,42 +31,26 @@ enhanced = clahe.apply(gray)"""
 # Vandret kernel til at fremhæve lange,
 # vandrette ridser.
 
-kernel = cv2.getStructuringElement(
-    cv2.MORPH_RECT, (31, 3)
-)
+kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (31, 3))
 
-blackhat = cv2.morphologyEx(
-    enhanced, cv2.MORPH_BLACKHAT, kernel
-)
+blackhat = cv2.morphologyEx(enhanced, cv2.MORPH_BLACKHAT, kernel)
 
-tophat = cv2.morphologyEx(
-    enhanced, cv2.MORPH_TOPHAT, kernel
-)
+tophat = cv2.morphologyEx(enhanced, cv2.MORPH_TOPHAT, kernel)
 
 
 
 #Thresholding bruges til at finde mørke og lyse områder i billedet. Otsu's metode anvendes til automatisk at bestemme den optimale tærskelværdi.
-_, dark_mask = cv2.threshold(
-    blackhat, 0, 255,
-    cv2.THRESH_BINARY + cv2.THRESH_OTSU
-)
+_, dark_mask = cv2.threshold(blackhat, 0, 255,cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
-_, bright_mask = cv2.threshold(
-    tophat, 0, 255,
-    cv2.THRESH_BINARY + cv2.THRESH_OTSU
-)
+_, bright_mask = cv2.threshold(tophat, 0, 255,cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
 # Saml mørke og lyse kandidater
 mask = cv2.bitwise_or(dark_mask, bright_mask)
 
 # Forbind nærliggende områder
-close_kernel = cv2.getStructuringElement(
-    cv2.MORPH_RECT, (7, 3)
-)
+close_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 3))
 
-mask = cv2.morphologyEx(
-    mask, cv2.MORPH_CLOSE, close_kernel
-)
+mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, close_kernel)
 
 
 

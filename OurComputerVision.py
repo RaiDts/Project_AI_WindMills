@@ -311,8 +311,8 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
-    file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
+    file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000056.png"
     img = cv2.imread(str(file))
     imgFrame2 = cv2.imread(str(file2))
     if img  is None:
@@ -352,10 +352,12 @@ def main():
     testingImg(edgy,claheTest,"Edgy","Clahetest")
     testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
-    comp = CompareImageThresholdEdges(newImg,edge)
+    comp = CompareImageThresholdEdges(newImg,claheTest)
     img1Zoom,data = comp.boxCompare()
-    comp.compareImageValueThresholdEdges()
     testingImg(img1Zoom,edgy,"Zoom","img")
+
+    trim1,trim2=comp.compareImageValueThresholdEdges()
+    testingImg(trim1,trim2,"TRIM 1!!!!!","TRIM 2")
 
     
     plt.figure()
@@ -424,7 +426,7 @@ class CompareImageThresholdEdges:
         trim1 = trim1[y:y+h,x:x+w]
         trim2 = trim2[y:y+h,x:x+w]
 
-
+        showImg(trim1,"OG")
         print(f'pixexl size is from:{x,y} to {x+w,y+h}')
 
         size=200
@@ -435,7 +437,7 @@ class CompareImageThresholdEdges:
             print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
 
         else:
-            print("CATEGORY 3 OR 4")
+            print("Probably CATEGORY 3 OR 4")
 
         def to_gray(img):
             if img.ndim == 2:
@@ -451,29 +453,21 @@ class CompareImageThresholdEdges:
 
 
 
-        __,trim1=cv2.threshold(trim1,50,150,cv2.THRESH_BINARY)
-        __,trim2=cv2.threshold(trim2,50,150,cv2.THRESH_BINARY)
-        connected1=cv2.connectedComponentsWithStats(trim1,8,cv2.CV_32S)
-        connected2=cv2.connectedComponentsWithStats(trim2,8,cv2.CV_32S)
-        """
-        for i in range(y+h):
-            for j in range(x+w):
-               """ 
-        size=(y+h-y)*(x+w-x)
-        for i in range(connected1[0]):
-            x1,y1,w1,h1,area1=connected1[2][i]
-            x2,y2,w2,h2,area2=connected2[2][i]
-            frac1=area1/size*100
-            frac2=area2/size*100
-            print(f"the number{i}, the percentage 1:{frac1}, the percentage 2:{frac2}")
-            if (frac1<6):
-                print("percentage limiter reached potential Category 4")
-                cv2.rectangle(trim1, (x1, y1), (x1 + w1, y1 + h1), (255, 0, 255), 2)
+        __,trim1=cv2.threshold(trim1,100,150,cv2.THRESH_BINARY)
+        __,trim2=cv2.threshold(trim2,100,150,cv2.THRESH_BINARY)
+
+        trim1 = cv2.morphologyEx(trim1, cv2.MORPH_OPEN,(7,7))
+        showImg(trim1,"Thresholded")
+
+        cv2.cvtColor(trim1,cv2.COLOR_GRAY2BGR)
+        trim1, contours = contourSegmentation(trim1)
+
+        thresh1=self.thresh1[y:y+h,x:x+w]
+        test2, trustCntRemoval = advanced_contour_Removal(thresh1,contours)
 
 
 
-
-        return       
+        return test2,trim2   
         
 
 
@@ -489,15 +483,19 @@ class CompareImageThresholdEdges:
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
         tophat = cv2.morphologyEx(self.edges1, cv2.MORPH_TOPHAT, kernel)
 
-        connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_32S)
+        connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_16U)
 
         overlapConfirmation = False
         overlapCount =0
         overlapArr=[]
+
+
+
+        filteredMask = np.zeros_like(self.img1)
         for i in range(1, connected1[0]):
             x,y,w,h,area = connected1[2][i]
         
-
+            aspectRatio = max(w, h) / max(1, min(w, h))
             j=0
             while j < len(overlapArr):
                 ox,oy,ow,oh,oarea = overlapArr[j]
