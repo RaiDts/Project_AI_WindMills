@@ -354,6 +354,7 @@ def main():
 
     comp = CompareImageThresholdEdges(newImg,edge)
     img1Zoom,data = comp.boxCompare()
+    comp.compareImageValueThresholdEdges()
     testingImg(img1Zoom,edgy,"Zoom","img")
 
     
@@ -436,12 +437,42 @@ class CompareImageThresholdEdges:
         else:
             print("CATEGORY 3 OR 4")
 
-        connected1=cv2.connectedComponentsWithStats(trim1)
-        connected2=cv2.connectedComponents(trim2)
+        def to_gray(img):
+            if img.ndim == 2:
+                return img
+            if img.shape[2] == 1:
+                return img[:, :, 0]
+            if img.shape[2] == 4:
+                return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
+            return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+        trim1 = to_gray(trim1)
+        trim2 = to_gray(trim2)
+
+
+
+        __,trim1=cv2.threshold(trim1,50,150,cv2.THRESH_BINARY)
+        __,trim2=cv2.threshold(trim2,50,150,cv2.THRESH_BINARY)
+        connected1=cv2.connectedComponentsWithStats(trim1,8,cv2.CV_32S)
+        connected2=cv2.connectedComponentsWithStats(trim2,8,cv2.CV_32S)
         """
         for i in range(y+h):
             for j in range(x+w):
                """ 
+        size=(y+h-y)*(x+w-x)
+        for i in range(connected1[0]):
+            x1,y1,w1,h1,area1=connected1[2][i]
+            x2,y2,w2,h2,area2=connected2[2][i]
+            frac1=area1/size*100
+            frac2=area2/size*100
+            print(f"the number{i}, the percentage 1:{frac1}, the percentage 2:{frac2}")
+            if (frac1<6):
+                print("percentage limiter reached potential Category 4")
+                cv2.rectangle(trim1, (x1, y1), (x1 + w1, y1 + h1), (255, 0, 255), 2)
+
+
+
+
         return       
         
 
