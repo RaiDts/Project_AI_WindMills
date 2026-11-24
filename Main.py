@@ -68,6 +68,7 @@ def pipeline(image):
         master = [None, None]
     step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 25.5)
 
+    step8,data,connected = ocv.boxCompare(step4,step7)
 
     
     ocv.showImg(step4,"Edge Detection")
@@ -75,7 +76,7 @@ def pipeline(image):
     ocv.showImg(step3,"Bilateral cleanup")
     ocv.showImg(step6,"Filtered Contours") 
     ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
-
+    ocv.showImg(step8,"Boxed Compare")
 
     
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)

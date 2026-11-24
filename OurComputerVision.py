@@ -127,6 +127,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         if preventRecursion:
             return image.copy(), contours, False, [None,None], image.copy()
         else:
+
             print("Looking for bottom edge instead...")
             flipped = flip_all_contours(contours, height) # flips all contours vertically
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
@@ -702,7 +703,7 @@ def LayerBounderiesCatDetermin(cca,img):
 
  
  
-def boxCompare(edges1):
+def boxCompare(edges1,img):
     """Finding the bounding box of an image to find where we need to look after damages"""
  
     """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
@@ -710,6 +711,7 @@ def boxCompare(edges1):
     The second is a Label which is the id of the connected components part.
     the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
     the last is the center of the connected components via X and Y (x,y)"""
+
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
     tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
  
@@ -745,8 +747,9 @@ def boxCompare(edges1):
     data=[]
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
-        cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
-        data.append((x,y,w,h,area))
+        if (boxHasContent(img,(x,y,w,h))):
+            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
+            data.append((x,y,w,h,area))
  
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
@@ -756,8 +759,23 @@ def boxCompare(edges1):
 
         
         
-        
-            
+def boxHasContent(img, box, zeroLimit=0.35):
+    """False if at least zeroLimit (35%) of the pixels inside the box are exactly 0, else True."""
+    x, y, w, h = box[:4]
+
+    x0, y0 = max(int(x), 0), max(int(y), 0)
+    x1, y1 = min(int(x + w), img.shape[1]), min(int(y + h), img.shape[0])
+
+    region = img[y0:y1, x0:x1]
+    if region.size == 0:
+        return False
+
+    if region.ndim == 3:
+        zero = np.all(region == 0, axis=2)
+    else:
+        zero = (region == 0)
+
+    return zero.mean() < zeroLimit 
 
             
 
