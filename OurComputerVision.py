@@ -363,8 +363,8 @@ def lightRemoval(img):
 
 
 
-def contourSegmentation(img):
-    edged = edging(img)
+def contourSegmentation(img,alreadyEdges=False):
+    edged = img if alreadyEdges else edging(img)
     contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
 
@@ -374,7 +374,6 @@ def contourSegmentation(img):
     high_length = max((cv2.arcLength(c, closed=True) for c in contours), default=0)
     print("Highest arc length:", high_length)
 
-    out = img.copy()
     out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
     return out, contours
@@ -403,7 +402,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
     file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000056.png"
     img = cv2.imread(str(file))
     imgFrame2 = cv2.imread(str(file2))
@@ -444,11 +443,25 @@ def main():
     testingImg(edgy,claheTest,"Edgy","Clahetest")
     testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
-    img1Zoom,data = boxCompare(secondEdgy)
+    
+    
+    
+    
+    img1Zoom,data,connected = boxCompare(secondEdgy)
     testingImg(img1Zoom,edgy,"Zoom","img")
+
+    guessedLines,cat=LayerBounderiesCatDetermin(connected,secondEdgy)
+    #showImg(lines,"Lines")
+    showImg(overlay(guessedLines,newImg),"The Norm")
+    testingImg(guessedLines,secondEdgy,"GeussedLines","Current Edge")
 
     trim1,trim2=compareImageValueThresholdEdges(newImg,claheTest)
     testingImg(trim1,trim2,"TRIM 1!!!!!","TRIM 2")
+
+
+
+
+
 
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
@@ -471,12 +484,35 @@ def main():
 
 
 
+
+def overlay(img1, img2, alpha=0.5):
+    "Makes an overlay of 2 pictures which must be the same size"
+    if img1.ndim == 2:
+        img1 = cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
+    if img2.ndim == 2:
+        img2 = cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
+    if img1.shape != img2.shape:
+        img2 = cv2.resize(img2, (img1.shape[1], img1.shape[0]))
+    return cv2.addWeighted(img1, alpha, img2, 1 - alpha, 0)
+
+
+
+
 def gausian(image, kernel = 5): # insert kernel size
     image = np.array(image,np.uint8)
     if not (kernel % 2):  kernel = kernel+1
     kernel = [kernel,kernel]
     return cv2.GaussianBlur(image,kernel,0)
 
+
+def to_gray(img):
+    if img.ndim == 2:
+            return img
+    if img.shape[2] == 1:
+            return img[:, :, 0]
+    if img.shape[2] == 4:
+        return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
 """This Class will be used to find comparisons between edges and thresholded images. 
@@ -489,7 +525,7 @@ def compareImageValueThresholdEdges(img1, img2):
     thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
     thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
  
-    boxed,data = boxCompare(edges1)
+    boxed,data,connected = boxCompare(edges1)
  
     bigArea = 0
     areaKey = 0
@@ -518,14 +554,6 @@ def compareImageValueThresholdEdges(img1, img2):
     else:
         print("Probably CATEGORY 3 OR 4")
  
-    def to_gray(img):
-        if img.ndim == 2:
-            return img
-        if img.shape[2] == 1:
-            return img[:, :, 0]
-        if img.shape[2] == 4:
-            return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
-        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
  
     trim1 = to_gray(trim1)
     trim2 = to_gray(trim2)
@@ -545,7 +573,12 @@ def compareImageValueThresholdEdges(img1, img2):
  
  
 def findLayerBounderies(cca,gray):
+    """needs data from CCA and an img so it can attempt to return a direct value this value will be and indication
+    of which class it think it is"""
     filteredMask=np.zeros_like(gray)
+    number, labels, stats, _ = cca
+    sizes = np.sort(np.maximum(stats[1:, cv2.CC_STAT_WIDTH], stats[1:, cv2.CC_STAT_HEIGHT]))[::-1]
+    print(number, sizes[:20])
  
     for i in range(1,cca[0]):
         x, y, w, h, area = cca[2][i]
@@ -558,16 +591,44 @@ def findLayerBounderies(cca,gray):
         aspect_ratio = max(w, h) / max(1, min(w, h))
  
         # Behold primært aflange områder
-        if max(w, h) < 18 or aspect_ratio < 2:
+        if max(w, h) < 18 or aspect_ratio < 1.5:
             continue
  
         filteredMask[cca[1] == i] = 255
+    
  
-    return
+    return filteredMask
+
+
+
+def LayerBounderiesCatDetermin(cca,img):
+    gray=to_gray(img)
+    maskBound=findLayerBounderies(cca,gray)
+    #lines=BounderiesAmount(maskBound)
+
+    out, contours = contourSegmentation(maskBound,True)
+
+
+    # placeholder rule: decide from the long structures that survived
+    longest = max((cv2.arcLength(c, False) for c in contours), default=0)
+    return out,(3 if longest > 200 else 1)
+
+
+
+#def BounderiesAmount(lines, minLength=40,maxGap=10,threshold=10,angleTol=10,offsetsTol=10,minTotal=100):
+
+    #segs = cv2.HoughLinesP(lines,1,np.pi/180,threshold,minLength,maxGap)
+
+
+    #return result
+
+
+
+
  
  
 def boxCompare(edges1):
-    """Finding the bounding box of the two images and comparing them."""
+    """Finding the bounding box of an image to find where we need to look after damages"""
  
     """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
     The output one gets is 4 elements, the first number is the number of connected components.
@@ -605,7 +666,7 @@ def boxCompare(edges1):
                 j+=1
  
         overlapArr.append((x,y,w,h,area))
- 
+    
     data=[]
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
@@ -615,7 +676,7 @@ def boxCompare(edges1):
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
  
-    return out,data
+    return out,data,connected1
  
 
         
