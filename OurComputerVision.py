@@ -433,14 +433,12 @@ def main():
     testingImg(edgy,claheTest,"Edgy","Clahetest")
     testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
-    comp = CompareImageThresholdEdges(newImg,claheTest)
-    img1Zoom,data = comp.boxCompare()
+    img1Zoom,data = boxCompare(secondEdgy)
     testingImg(img1Zoom,edgy,"Zoom","img")
 
-    trim1,trim2=comp.compareImageValueThresholdEdges()
+    trim1,trim2=compareImageValueThresholdEdges(newImg,claheTest)
     testingImg(trim1,trim2,"TRIM 1!!!!!","TRIM 2")
 
-    
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
     plt.title("Histogram for original image")
@@ -472,156 +470,154 @@ def gausian(image, kernel = 5): # insert kernel size
 
 """This Class will be used to find comparisons between edges and thresholded images. 
 The purpose of this is to find the alignment between two images."""
+def compareImageValueThresholdEdges(img1, img2):
+    """Finding alignments between two images by comparing the edge of one image and the 
+    binaray threshold of the other image."""
+    edges1 = edging(img1)
+    edges2 = edging(img2)
+    thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
+    thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
+ 
+    boxed,data = boxCompare(edges1)
+ 
+    bigArea = 0
+    areaKey = 0
+    for i in range(len(data)):
+        x,y,w,h,area = data[i]
+        if (area>bigArea):
+            bigArea=area
+            areaKey=i
+ 
+    x,y,w,h,area = data[areaKey]
+    trim1=img1.copy()
+    trim2=img2.copy()
+    trim1 = trim1[y:y+h,x:x+w]
+    trim2 = trim2[y:y+h,x:x+w]
+ 
+    showImg(trim1,"OG")
+    print(f'pixexl size is from:{x,y} to {x+w,y+h}')
+ 
+    size=200
+    print(f'x length is: {x+w-x}')
+    print(f'y length is: {y+h-y}')
+    print(f'the size is: {size}')
+    if (x+w-x)<size and (y+h-y)<size:
+        print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
+ 
+    else:
+        print("Probably CATEGORY 3 OR 4")
+ 
+    def to_gray(img):
+        if img.ndim == 2:
+            return img
+        if img.shape[2] == 1:
+            return img[:, :, 0]
+        if img.shape[2] == 4:
+            return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
+        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+ 
+    trim1 = to_gray(trim1)
+    trim2 = to_gray(trim2)
+ 
+    __,trim1=cv2.threshold(trim1,100,150,cv2.THRESH_BINARY)
+    __,trim2=cv2.threshold(trim2,100,150,cv2.THRESH_BINARY)
+ 
+    trim1 = cv2.morphologyEx(trim1, cv2.MORPH_OPEN,(7,7))
+    showImg(trim1,"Thresholded")
+ 
+    cv2.cvtColor(trim1,cv2.COLOR_GRAY2BGR)
+    trim1, contours = contourSegmentation(trim1)
+ 
+    thresh1=thresh1[y:y+h,x:x+w]
+ 
+    return trim1,trim2
+ 
+ 
+def findLayerBounderies(cca,gray):
+    filteredMask=np.zeros_like(gray)
+ 
+    for i in range(1,cca[0]):
+        x, y, w, h, area = cca[2][i]
+ 
+        # Filtrér meget små områder
+        if area < 15:
+            continue
+ 
+        # Beregn forholdet mellem længde og bredde
+        aspect_ratio = max(w, h) / max(1, min(w, h))
+ 
+        # Behold primært aflange områder
+        if max(w, h) < 18 or aspect_ratio < 2:
+            continue
+ 
+        filteredMask[cca[1] == i] = 255
+ 
+    return
+ 
+ 
+def boxCompare(edges1):
+    """Finding the bounding box of the two images and comparing them."""
+ 
+    """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
+    The output one gets is 4 elements, the first number is the number of connected components.
+    The second is a Label which is the id of the connected components part.
+    the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
+    the last is the center of the connected components via X and Y (x,y)"""
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
+ 
+    connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_16U)
+ 
+    overlapConfirmation = False
+    overlapCount =0
+    overlapArr=[]
+ 
+    for i in range(1, connected1[0]):
+        x,y,w,h,area = connected1[2][i]
+ 
+        j=0
+        while j < len(overlapArr):
+            ox,oy,ow,oh,oarea = overlapArr[j]
+ 
+            if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y:
+ 
+                newX = min(x, ox)
+                newY = min(y, oy)
+                newW = max(x + w, ox + ow) - newX
+                newH = max(y + h, oy + oh) - newY
+                x,y,w,h,area=newX,newY,newW,newH,area+oarea
+                overlapArr.pop(j)
+                overlapConfirmation = True
+                overlapCount += 1
+                j=0
+            else:
+                j+=1
+ 
+        overlapArr.append((x,y,w,h,area))
+ 
+    data=[]
+    out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
+    for (x, y, w, h, area) in overlapArr:
+        cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
+        data.append((x,y,w,h,area))
+ 
+    print("Overlap Confirmation:",overlapConfirmation)
+    print("Overlap Count:",overlapCount)
+ 
+    return out,data
+ 
 
-class CompareImageThresholdEdges:
-    def __init__(self,img1,img2):
-        self.img1 = img1
-        self.img2 = img2
-        self.edges1 = edging(img1)
-        self.edges2 = edging(img2)
-        self.thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
-        self.thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
-    
-    
-    def compareImageValueThresholdEdges(self):
-        """Finding alignments between two images by comparing the edge of one image and the 
-        binaray threshold of the other image."""
-        img1=self.img1
-        img2=self.img2
-
-
-
-        boxed,data = self.boxCompare()
-
-        bigArea = 0
-        areaKey = 0
-        for i in range(len(data)):
-            x,y,w,h,area = data[i]
-            if (area>bigArea):
-                bigArea=area
-                areaKey=i
-
-        x,y,w,h,area = data[areaKey]
-        trim1=img1.copy()
-        trim2=img2.copy()
-        trim1 = trim1[y:y+h,x:x+w]
-        trim2 = trim2[y:y+h,x:x+w]
-
-        showImg(trim1,"OG")
-        print(f'pixexl size is from:{x,y} to {x+w,y+h}')
-
-        size=200
-        print(f'x length is: {x+w-x}')
-        print(f'y length is: {y+h-y}')
-        print(f'the size is: {size}')
-        if (x+w-x)<size and (y+h-y)<size:
-            print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
-
-        else:
-            print("Probably CATEGORY 3 OR 4")
-
-        def to_gray(img):
-            if img.ndim == 2:
-                return img
-            if img.shape[2] == 1:
-                return img[:, :, 0]
-            if img.shape[2] == 4:
-                return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
-            return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-
-        trim1 = to_gray(trim1)
-        trim2 = to_gray(trim2)
-
-
-
-        __,trim1=cv2.threshold(trim1,100,150,cv2.THRESH_BINARY)
-        __,trim2=cv2.threshold(trim2,100,150,cv2.THRESH_BINARY)
-
-        trim1 = cv2.morphologyEx(trim1, cv2.MORPH_OPEN,(7,7))
-        showImg(trim1,"Thresholded")
-
-        cv2.cvtColor(trim1,cv2.COLOR_GRAY2BGR)
-        trim1, contours = contourSegmentation(trim1)
-
-        thresh1=self.thresh1[y:y+h,x:x+w]
-        test2, trustCntRemoval = advanced_contour_Removal(thresh1,contours)
-
-
-
-        return test2,trim2   
         
-
-
-    def boxCompare(self):
-        """Finding the bounding box of the two images and comparing them."""
-
-
-        """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
-        The output one gets is 4 elements, the first number is the number of connected components.
-        The second is a Label which is the id of the connected components part.
-        the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
-        the last is the center of the connected components via X and Y (x,y)"""
-        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
-        tophat = cv2.morphologyEx(self.edges1, cv2.MORPH_TOPHAT, kernel)
-
-        connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_16U)
-
-        overlapConfirmation = False
-        overlapCount =0
-        overlapArr=[]
-
-
-
-        filteredMask = np.zeros_like(self.img1)
-        for i in range(1, connected1[0]):
-            x,y,w,h,area = connected1[2][i]
-        
-            aspectRatio = max(w, h) / max(1, min(w, h))
-            j=0
-            while j < len(overlapArr):
-                ox,oy,ow,oh,oarea = overlapArr[j]
-                
-                if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y:
-
-                    newX = min(x, ox)
-                    newY = min(y, oy)
-                    newW = max(x + w, ox + ow) - newX
-                    newH = max(y + h, oy + oh) - newY
-                    x,y,w,h,area=newX,newY,newW,newH,area+oarea
-                    overlapArr.pop(j)         
-                    overlapConfirmation = True
-                    overlapCount += 1
-                    j=0
-                else:
-                    j+=1
-            
-            overlapArr.append((x,y,w,h,area))
-
-        data=[]
-        out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR) 
-        for (x, y, w, h, area) in overlapArr:
-            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
-            data.append((x,y,w,h,area))
-
-
-        print("Overlap Confirmation:",overlapConfirmation)
-        print("Overlap Count:",overlapCount)
-
-        return out,data
-    
         
         
-        
-            
-
             
 
+            
+
         
 
 
         
-    
-
 
 
 
