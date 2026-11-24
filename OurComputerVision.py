@@ -8,6 +8,67 @@ from numpy.polynomial import Polynomial
 """Camera(Useless) → Greyscale pipeline(Useless) → Edge detection → Contour segmentation → ML
 feature analysis → Machine learning classification"""
 
+
+
+
+
+
+
+
+def detect_brightness_layers(image, master, trustMaster, binSize = 10): # note that Master should only be the curve or the line, never both
+    img = np.array(cv2.cvtColor(image.copy(),cv2.COLOR_BGR2GRAY)) # creates a pure grayscale img for eaiser handling
+    width = img.shape[1]
+    height = img.shape[0]
+    if master is None or trustMaster is False:
+        trustMaster = False
+        top_x = np.arange(width, dtype=np.float64) # creates x points that span the image width
+        top_y = np.zeros_like(top_x)  # creates y points at the top of the image (y = 0)
+
+        master = Polynomial.fit(top_x, top_y, deg=1)
+
+    # gets the brightest and darkest pixel, but only from the actual blade and not the background:
+    yGrid, xGrid = np.indices((height, width))
+    masterY = master(xGrid)
+
+    # Below the master curve in image coordinates (larger y = lower in image)
+    bladeMask = (yGrid > masterY) & (masterY < height)
+
+    bladePixels = img[bladeMask] # the maske which only allows the pixels below the master line/curve
+
+    if bladePixels.size > 0:
+        brightest = int(bladePixels.max())
+        darkest = int(bladePixels.min())
+    else: # in case something went wrong with the mask
+        brightest = int(img.max())
+        darkest = int(img.min())
+
+
+    bins = int(np.ceil((brightest-darkest)/binSize)) # finds the amount of bins needed to capture data into all, rounds up to include all data
+    if bins < 2:
+        print("Not enough bins founs with give binSize, exiting...")
+        return img
+    
+    out= np.zeros_like(img,np.uint8) # creates an empty image 
+
+    
+    for bin in range(bins):
+        binMax = brightest-bin*binSize
+        binMin = max(darkest-1, binMax-binSize)
+
+        binMask = bladeMask & (img > binMin) & (img <= binMax)
+        layerVal = (max(np.ceil((255-(255//bins)*bin)),0)).astype(np.uint8)
+        out[binMask] = layerVal
+        
+    
+
+    
+    return out
+
+
+
+
+
+
 def draw_all_bboxes(image, bbox, color=(0, 255, 255), thickness=1):
     out = image
 
@@ -15,23 +76,24 @@ def draw_all_bboxes(image, bbox, color=(0, 255, 255), thickness=1):
     cv2.rectangle(out, (x, y), (x + w, y + h), color, thickness)
     return out
 
-def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset = 10, MCmaxlinefit = 15 ,preventRecursion = False):
+def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset = 10, MCmaxlinefit = 15 ,preventRecursion = False, troubleshooting = False):
+    orientated = image.copy()
     width = image.shape[1] # width of image
     height = image.shape[0] # height of image
     removeOutliers = 20 # contours which are more than this amount of pixels away from other contours will not affect the master curve
     prcCntArr = gather_important_contour_info(contours, height, jaggedError)
     if not prcCntArr:
         if preventRecursion:
-            return image.copy(), False
+            return image.copy(), contours, False, [None,None], image.copy()
         else:
             print("Searching for lower edge...")
             flipped = flip_all_contours(contours, height)
-            output, contoursLeft, detection, master = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
                 print("Found edge")
             else:
                 print("No edge found - don't use advanced contour result.") 
-            return cv2.flip(output,0), flip_all_contours(contoursLeft,height), detection, master
+            return output, contoursLeft, detection, master, orientated
 
         
     # Sort candidates by their horizontal position (X position)
@@ -54,30 +116,30 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
 
 
 
-    if not filteredPrcCnt:
-        return image.copy(), False
-    masterCurve, masterLine, CurveLineFit = master_curve(filteredPrcCnt,width,MCmaxlinefit)
+    if filteredPrcCnt:
+        masterCurve, masterLine, CurveLineFit = master_curve(filteredPrcCnt,width,MCmaxlinefit)
+    else:
+        masterCurve, masterLine, CurveLineFit = None, None, None
 
-    
 
     if (not masterCurve ) or (CurveLineFit >  MCmaxlinefit):
         print("Coefficient error - polynomial doesn't fit.")
         if preventRecursion:
-            trustBool = False 
+            return image.copy(), contours, False, [None,None], image.copy()
         else:
             print("Looking for bottom edge instead...")
             flipped = flip_all_contours(contours, height) # flips all contours vertically
-            output, contoursLeft, detection, master = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
                 print("Found edge")
             else:
                 print("No edge found - don't use advanced contour result.") 
-            return cv2.flip(output,0), flip_all_contours(contoursLeft,height), detection, master
+            return output, contoursLeft, detection, master, orientated
     
     else: trustBool = True
 
 
-    curveContours = Contours_based_on_master(prcCntArr,masterCurve,MCAllowedOffset)
+    curveContours = Contours_based_on_master(contours,masterCurve,MCAllowedOffset)
 
 
     master = [masterCurve,masterLine]
@@ -123,9 +185,13 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         ]
     
     else:
-        contoursLeft = contours.copy()
-       
-    return out, contoursLeft, trustBool, master
+        contoursLeft = contours
+
+    if not troubleshooting:
+        out = cv2.drawContours(image.copy(), contoursLeft, -1, (255, 200, 50), 2) # draw remaining contours in blue
+        
+    
+    return out, contoursLeft, trustBool, master, orientated
 
 
 
@@ -136,7 +202,7 @@ def master_curve(filtered_prcCnt,width,MCmaxlinefit):
     all_top_x = np.concatenate([item[4] for item in filtered_prcCnt]) # combines all x points from filtered contours
     all_top_y = np.concatenate([item[5] for item in filtered_prcCnt]) # combines all y points from filtered contours
         
-    # Fit a master curve across all top filtered points now that lower duplicates are gone
+    # Fit a master curve across all top filtered points
     master_curve = Polynomial.fit(all_top_x, all_top_y, deg = 2) # fits a 2nd degree polynomial as the master trend line
     
     # with the master_curve we need to check if it is accurate, we know the curve should be close to a straight line
@@ -288,20 +354,29 @@ def Check_contour_bbox_gaps(filtered_prcCnt, removeOutliers,width):
     return rmvdprcCnt
 
 
-def Contours_based_on_master(prcCntArr,masterCurve,MCAllowedOffset):
-    # Second Pass: Keep ONLY contours whose points closely follow this master curve
+def Contours_based_on_master(contours,masterCurve,MCAllowedOffset):
+    # Keep ONLY contours whose points closely follow this master curve
     curveContours = [] # array for final accepted contours matching the curve
     
         
-    for item in prcCntArr: # check all original valid candidates against the master curve
-        contour = item[1]
-        pX, pY = item[4], item[5]
+    for cnt in contours: # check all original valid candidates against the master curve
+        flatCnt = cnt.reshape(-1, 2) # flattening the contour
+        pX = flatCnt[:, 0] # getting x points for the current contour
+        pY = flatCnt[:, 1] # getting y points for the current contour
        
         curve_expected_y = masterCurve(pX) # get expected y from master curve for this contour's x points
-        distances = np.abs(pY - curve_expected_y) # calculate absolute distance from master curve
-         
-        if np.mean(distances) < MCAllowedOffset:  # Max pixel deviation from the master curve
-            curveContours.append(contour) # accept contour if it closely follows the master trend line
+        yComparements = (pY - curve_expected_y) # calculates y displacements and relations
+        meanPlacement = np.mean(yComparements) # gets the mean, if this is negative then the contour is above the master curve
+        if meanPlacement < 0:
+            curveContours.append(cnt) # accept contour if it closely follows the master trend line
+            continue
+
+
+        distance = np.mean(np.abs(yComparements)) # calculate absolute distance from master curve
+    
+        if distance < MCAllowedOffset:  # Max pixel deviation from the master curve
+            curveContours.append(cnt) # accept contour if it closely follows the master trend line
+
     return curveContours
 
 

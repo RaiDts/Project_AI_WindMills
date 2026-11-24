@@ -55,19 +55,26 @@ def pipeline(image):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
+    troubleshooting = False
+
     step1 = ocv.trimSide(image,410)
     step2 = ocv.lightRemoval(step1)
     step3 = ocv.bilateral(step2)
     step4 = ocv.edging(step3)
     step5, contours = ocv.contourSegmentation(step3)
-    step6 , contours2, trustCntRemoval, master = ocv.advanced_contour_Removal(step3,contours)
+    step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 15, preventRecursion= False, troubleshooting= troubleshooting)
+
+    if not trustCntRemoval:
+        master = [None, None]
+    step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 25.5)
+
 
     
     ocv.showImg(step4,"Edge Detection")
     ocv.showImg(step5,"Contour Segmentation")
     ocv.showImg(step3,"Bilateral cleanup")
-    ocv.showImg(step6,"Filtered Contours")
-
+    ocv.showImg(step6,"Filtered Contours") 
+    ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
 
 
     
