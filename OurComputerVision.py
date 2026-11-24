@@ -26,12 +26,12 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         else:
             print("Searching for lower edge...")
             flipped = flip_all_contours(contours, height)
-            output, detection = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            output, contoursLeft, detection, master = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
                 print("Found edge")
             else:
                 print("No edge found - don't use advanced contour result.") 
-            return cv2.flip(output,0), detection
+            return cv2.flip(output,0), flip_all_contours(contoursLeft,height), detection, master
 
         
     # Sort candidates by their horizontal position (X position)
@@ -67,12 +67,12 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         else:
             print("Looking for bottom edge instead...")
             flipped = flip_all_contours(contours, height) # flips all contours vertically
-            output, detection = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
+            output, contoursLeft, detection, master = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
                 print("Found edge")
             else:
                 print("No edge found - don't use advanced contour result.") 
-            return cv2.flip(output,0), detection
+            return cv2.flip(output,0), flip_all_contours(contoursLeft,height), detection, master
     
     else: trustBool = True
 
@@ -80,7 +80,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     curveContours = Contours_based_on_master(prcCntArr,masterCurve,MCAllowedOffset)
 
 
-
+    master = [masterCurve,masterLine]
     # Visualize the Master Curve and Master Line across the image width:
     out = image.copy() # create a copy of the image to draw on
     plot_x = np.arange(0, width, dtype=np.int32) # generate all x coordinates across image width
@@ -112,9 +112,20 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
                 draw_all_bboxes(out,bbox)
 
 
+    if trustBool:
+        idxToRemove = {item[0] for item in filteredPrcCnt}
+        curveIDtoRemove = {id(cnt) for cnt in curveContours} if curveContours else set()
+
+        contoursLeft = [
+            cnt
+            for idx, cnt in enumerate(contours)
+            if idx not in idxToRemove and id(cnt) not in curveIDtoRemove
+        ]
     
-        
-    return out, trustBool
+    else:
+        contoursLeft = contours.copy()
+       
+    return out, contoursLeft, trustBool, master
 
 
 
