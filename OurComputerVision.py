@@ -220,7 +220,7 @@ def master_curve(filtered_prcCnt,width,MCmaxlinefit):
 
 
 
-def gather_important_contour_info(contours, height, jaggedError):
+def gather_important_contour_info(contours, height, jaggedError, widthScalar = 1.2):
     prcCntArr = [] # array which will eventually hold the processed contours
     for i, contour in enumerate(contours):
         flatCnt = contour.reshape(-1, 2) # flattening the array 
@@ -230,7 +230,7 @@ def gather_important_contour_info(contours, height, jaggedError):
         if len(np.unique(pointsX)) < 3: # confirming this specific contour has more than 5 x points to define it
                 continue                    # this is important as to fit a polynomial we need at least 3, so 5 increases the accuracy.
             
-        if not (np.ptp(pointsX) > np.ptp(pointsY)*1.2): # ensures that the contour is wider than it is tall
+        if not (np.ptp(pointsX) > np.ptp(pointsY)*widthScalar): # ensures that the contour is wider than it is tall
                 continue
                 
         x, y, w, h = cv2.boundingRect(contour) # makes a bounding box, to find the location, width and height of the contour
