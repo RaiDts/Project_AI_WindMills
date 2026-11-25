@@ -603,15 +603,7 @@ def compareImageValueThresholdEdges(img1, img2):
  
     boxed,data,connected = boxCompare(edges1)
  
-    bigArea = 0
-    areaKey = 0
-    for i in range(len(data)):
-        x,y,w,h,area = data[i]
-        if (area>bigArea):
-            bigArea=area
-            areaKey=i
- 
-    x,y,w,h,area = data[areaKey]
+    x,y,w,h,area = datakey(data)
     trim1=img1.copy()
     trim2=img2.copy()
     trim1 = trim1[y:y+h,x:x+w]
@@ -667,7 +659,7 @@ def findLayerBounderies(cca,gray):
         aspect_ratio = max(w, h) / max(1, min(w, h))
  
         # Behold primært aflange områder
-        if max(w, h) < 18 or aspect_ratio < 1.5:
+        if max(w, h) < 18 or aspect_ratio < 1:
             continue
  
         filteredMask[cca[1] == i] = 255
@@ -677,27 +669,44 @@ def findLayerBounderies(cca,gray):
 
 
 
-def LayerBounderiesCatDetermin(cca,img):
+def LayerBounderiesCatDetermin(data,cca,img):
     gray=to_gray(img)
     maskBound=findLayerBounderies(cca,gray)
-    #lines=BounderiesAmount(maskBound)
+    lines=BounderiesCandidates(data,cca,maskBound)
 
     out, contours = contourSegmentation(maskBound,True)
 
 
     # placeholder rule: decide from the long structures that survived
     longest = max((cv2.arcLength(c, False) for c in contours), default=0)
-    return out,(3 if longest > 200 else 1)
+    return lines,out,(3 if longest > 200 else 1)
 
 
 
-#def BounderiesAmount(lines, minLength=40,maxGap=10,threshold=10,angleTol=10,offsetsTol=10,minTotal=100):
+def BounderiesCandidates(data,cca,lines,minLengthRatio=0.):
+    out=lines.copy()
+    out=cv2.cvtColor(out,cv2.COLOR_GRAY2BGR)
+    number,label,stats,__=cca
+    x,y,w,h,area=datakey(data)
+    out=out[y:y+h,x:x+w]
 
-    #segs = cv2.HoughLinesP(lines,1,np.pi/180,threshold,minLength,maxGap)
+    inside = []
+    for i in range(1,number-1):
+        x1, y1, w1, h1, area1 = stats[i]
+        cx, cy = x1 + w1 // 2, y1 + h1 // 2
+        if area1 > 300 and x < cx < x + w and y < cy < y + h:
+            inside.append((int(cx), int(cy)))
 
+    inside.sort()
+    for p1, p2 in zip(inside, inside[1:]):
+        p1Local = (p1[0] - x, p1[1] - y)
+        p2Local = (p2[0] - x, p2[1] - y)
+        cv2.line(out, p1Local, p2Local, (0, 255, 255), 2)
+    
+    return out
 
-    #return result
-
+def matchPrevLayer():
+    pass
 
 
 
@@ -777,6 +786,17 @@ def boxHasContent(img, box, zeroLimit=0.35):
 
     return zero.mean() < zeroLimit 
 
+
+def datakey(data):
+    bigArea = 0
+    areaKey = 0
+    for i in range(len(data)):
+        x,y,w,h,area = data[i]
+        if (area>bigArea):
+            bigArea=area
+            areaKey=i
+    x,y,w,h,area = data[areaKey]
+    return data[areaKey]
             
 
         
