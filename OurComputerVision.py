@@ -11,14 +11,14 @@ feature analysis → Machine learning classification"""
 
 
 
-def detect_layers(brightnessLayers, contours, chunkSize = 8, sampleSize = 10, pad = 1):
+def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 5, pad = 1):
 
     width = brightnessLayers.shape[1]
     height = brightnessLayers.shape[0]
-    
+    vis = brightnessLayers
     vecArray = create_vectors_from_contours(contours,chunkSize= chunkSize)
     # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
-
+    meanArray = []
     for i, vecInfo in enumerate(vecArray):
         normalized = vecInfo[0]
         centroid = vecInfo[1]
@@ -30,8 +30,12 @@ def detect_layers(brightnessLayers, contours, chunkSize = 8, sampleSize = 10, pa
         orthoVec = np.array([-normalized[1], normalized[0]], dtype=np.float64) # creates the orthogonal vector to the main vector
             
         # rather than checking through the whole image, we'll just set the specific coordinated for where to grab a group
-        # we have the placement, length and range, so lets make a group from that
-        simpleBBox = cv2.boundingRect([np.floor(globalVectorStart).astype(int),np.floor(globalVectorEnd).astype(int)]) # creates a simple bbox which only bounds the line itself
+        # we have the placement, length and range, so lets make a group from that.
+        # first so the boundingRect understands teh vectors we need to put them into the same format as a contour:
+        lineVector = np.floor(np.vstack([globalVectorStart, globalVectorEnd])).astype(np.int32).reshape(-1, 1, 2)
+        simpleBBox = cv2.boundingRect(lineVector)
+
+        #simpleBBox = cv2.boundingRect([np.floor(globalVectorStart).astype(int),np.floor(globalVectorEnd).astype(int)]) # creates a simple bbox which only bounds the line itself
         # this bbox has lost info due to rounding, so let expand by 1 to make up for that
         # and we also expand by samplesize to make sure we include all pixels which could possibly be part of the groups
         x, y, w, h = simpleBBox
@@ -66,18 +70,49 @@ def detect_layers(brightnessLayers, contours, chunkSize = 8, sampleSize = 10, pa
         along = deltaX * normalized[0] + deltaY * normalized[1]
         orthogonal = deltaX * orthoVec[0] + deltaY * orthoVec[1]
 
-        # and then we check if these projections are perpendicular to the main line
-        if (minProj <= along) & (along <= maxProj): 
+        # and then we check if these projections are perpendicular to the main line and within the sampleSize
+        onLine = (minProj <= along) & (along <= maxProj)
 
-            # Split pixels on each side of the line into Side A and Side B
-            maskA =  (orthogonal > 0) & (orthogonal <= sampleSize)
-            maskB =  (orthogonal < 0) & (orthogonal >= -sampleSize)
+        # Split pixels on each side of the line into Side A and Side B, also confirming that they are actually perpendicular to the main line
+        maskA = onLine & (orthogonal > 0) & (orthogonal <= sampleSize)
+        maskB = onLine & (orthogonal < 0) & (orthogonal >= -sampleSize)
 
-            side_a_vals = cutOut[maskA]
-            side_b_vals = cutOut[maskB]
-                   
-    
-    return 
+        if cutOut[maskA].size > 0:
+            meanA = np.mean(cutOut[maskA])
+        else: continue
+        if cutOut[maskB].size > 0:
+            meanB = np.mean(cutOut[maskB])
+        else: continue
+
+        meanArray.append([meanA,meanB])
+
+        # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
+        
+        if meanA//25.5 == meanB//25.5:
+            continue 
+
+        pt_start = tuple(np.round(globalVectorStart).astype(int))
+        pt_end = tuple(np.round(globalVectorEnd).astype(int))
+        pt_center = tuple(np.round(centroid).astype(int))
+        pt_side_a = tuple(np.round(centroid + orthoVec * sampleSize).astype(int))
+        pt_side_b = tuple(np.round(centroid - orthoVec * sampleSize).astype(int))
+
+        # Tangent chunk line (green)
+        cv2.line(vis, pt_start, pt_end, (0, 255, 0), 1)
+        # Side A (+orthoVec) and Side B (-orthoVec) sample reach
+        cv2.line(vis, pt_center, pt_side_a, (0, 200, 255), 1)
+        cv2.line(vis, pt_center, pt_side_b, (255, 100, 0), 1)
+        # Centroid marker
+        cv2.circle(vis, pt_center, 1, (0, 0, 255), -1)
+
+
+        # --------------------------------------------------- Above is Temp for Troubleshooting------------------------------------------
+
+
+    # we now have an array with mean pixel values for each side of each contour, we can now compare those values to eachother to see if we are going down a layer.
+    # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
+
+    return vis
 
 
 def create_vectors_from_contours(contours, chunkSize = 8):
