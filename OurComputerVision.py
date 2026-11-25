@@ -11,6 +11,130 @@ feature analysis → Machine learning classification"""
 
 
 
+def detect_layers(brightnessLayers, contours, chunkSize = 8, sampleSize = 10, pad = 1):
+
+    width = brightnessLayers.shape[1]
+    height = brightnessLayers.shape[0]
+    
+    vecArray = create_vectors_from_contours(contours,chunkSize= chunkSize)
+    # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
+
+    for i, vecInfo in enumerate(vecArray):
+        normalized = vecInfo[0]
+        centroid = vecInfo[1]
+        minProj = vecInfo[2][0]
+        maxProj = vecInfo[2][1]
+        globalVectorStart = centroid + minProj * normalized
+        globalVectorEnd = centroid + maxProj * normalized
+
+        orthoVec = np.array([-normalized[1], normalized[0]], dtype=np.float64) # creates the orthogonal vector to the main vector
+            
+        # rather than checking through the whole image, we'll just set the specific coordinated for where to grab a group
+        # we have the placement, length and range, so lets make a group from that
+        simpleBBox = cv2.boundingRect([np.floor(globalVectorStart).astype(int),np.floor(globalVectorEnd).astype(int)]) # creates a simple bbox which only bounds the line itself
+        # this bbox has lost info due to rounding, so let expand by 1 to make up for that
+        # and we also expand by samplesize to make sure we include all pixels which could possibly be part of the groups
+        x, y, w, h = simpleBBox
+        x = int(np.clip(x-pad -sampleSize,0,width))
+        y = int(np.clip(y-pad -sampleSize,0,height))
+        w = int(w + 2*(pad +sampleSize)) # makes up for the left shift made by changing x
+        h = int(h + 2*(pad +sampleSize)) # makes up for the left shift made by changing y
+
+        #check if w or h expands beyond the image
+        if x+w > width:
+            w = width-x
+        if y+h > height:
+            h = height-y
+
+        # now we have the bounding box we can cut this out of the image and then check all pixels in this cutout:
+        cutOut = brightnessLayers[y:y+h,x:x+w]
+        if cutOut.size == 0: 
+            print("Somehow the cutout to look at the contour was outside of the image, here are the coordiantes. (x,y,w,h)",x," ",y," ",w," ",h)
+            continue
+
+
+
+        # Global (x, y) coordinates for every pixel in cutOut
+        globalX, globalY = np.meshgrid(np.arange(x, x + w), np.arange(y, y + h)) # creates an array of all xy coordinates within the bbox. 
+        #arange is the same as range() but just for arrays.
+
+        # lets get the delta vector, aka the position related to the centroid rather than global
+        deltaX = globalX - centroid[0]
+        deltaY = globalY - centroid[1]
+
+        # Project onto line and orthogonal distance
+        along = deltaX * normalized[0] + deltaY * normalized[1]
+        orthogonal = deltaX * orthoVec[0] + deltaY * orthoVec[1]
+
+        # and then we check if these projections are perpendicular to the main line
+        if (minProj <= along) & (along <= maxProj): 
+
+            # Split pixels on each side of the line into Side A and Side B
+            maskA =  (orthogonal > 0) & (orthogonal <= sampleSize)
+            maskB =  (orthogonal < 0) & (orthogonal >= -sampleSize)
+
+            side_a_vals = cutOut[maskA]
+            side_b_vals = cutOut[maskB]
+                   
+    
+    return 
+
+
+def create_vectors_from_contours(contours, chunkSize = 8):
+    if chunkSize == 0:
+        print("Somehow the create_vectors_from_contours was passed 0 as input, this results in an error")
+        #allowing the function to run and throw the error.
+
+    vectorArray = []
+    for contour in contours:
+        flatCnt = contour.reshape(-1, 2).astype(np.float64) # flattening the array 
+        vecStart = flatCnt[0] # getting the x and y for the first point in the contour
+
+    
+        cntLen = len(flatCnt) # amount of points in this contour
+        if cntLen < 3: # confirming this specific contour has more than 3 points to define it, if not then it's likely just noice
+                continue                   
+        
+        
+        numChunks = int(max(1, round(cntLen/chunkSize))) # Figures out how many chunks there are in this contour, minimum of 1
+        base, extra = divmod(cntLen, numChunks) # finds out how big each chunk has to be while staying as close to the wanted chunk size as possible
+        # ^ Also returns the left over after the divide
+    
+        start = 0 
+        for i in range(numChunks): #converts contours into chunks and runs on them.
+
+            size = base + (1 if i >= numChunks - extra else 0) # sets chunk size to base + 1 if there is enough extra to be assigned already
+            end = start + size 
+            chunkPts = flatCnt[start:end]
+
+
+            if len(chunkPts) >= 3: # confirming that this chunk has 3 or more points to calculate the vector from.
+
+                centroid = chunkPts.mean(axis=0) # gathers the centroid / mean of the points
+                centered = chunkPts - centroid # moves the points to a local coordinate system with orego in the centroid
+
+                if not np.allclose(centered,0.0): # checks if the centered points are close to 0, if they are then we can't get a reliable vector from it
+
+                    # then we can grab the eigen vectors and values to find out which direction the contour generally flows in
+                    cov = np.cov(centered, rowvar= False) # makes a covariance matrix, False is just the data format, whether the vectors are transposed or not.
+
+                    _, eigVecs = np.linalg.eigh(cov) # gets the eigenvectors from the covariance matrix.
+
+                    mainVec = eigVecs[:, -1] # returns the longest/ strongest eigenvetor, which should be the one running along the contour
+                    normalized = mainVec / np.linalg.norm(mainVec) # ensures the eigenvector is normalized
+
+                   
+                    projectedOnNormalized = centered @ normalized # @ takes the dot produkt of two matrices. 
+
+                    minProj = float(projectedOnNormalized.min())
+                    maxProj = float(projectedOnNormalized.max())
+                    
+
+                    vectorArray.append([normalized,centroid,[minProj,maxProj]]) # the normalized vector, the central position for the vector, the start and end point of the vector from the centroid baseline
+
+            start = end
+
+    return vectorArray
 
 
 
@@ -62,7 +186,7 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 10): # note t
     
 
     
-    return out
+    return cv2.cvtColor(out,cv2.COLOR_GRAY2BGR)
 
 
 
@@ -127,7 +251,6 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         if preventRecursion:
             return image.copy(), contours, False, [None,None], image.copy()
         else:
-
             print("Looking for bottom edge instead...")
             flipped = flip_all_contours(contours, height) # flips all contours vertically
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
@@ -439,8 +562,8 @@ def lightRemoval(img):
 
 
 
-def contourSegmentation(img,alreadyEdges=False):
-    edged = img if alreadyEdges else edging(img)
+def contourSegmentation(img):
+    edged = edging(img)
     contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
 
@@ -450,6 +573,7 @@ def contourSegmentation(img,alreadyEdges=False):
     high_length = max((cv2.arcLength(c, closed=True) for c in contours), default=0)
     print("Highest arc length:", high_length)
 
+    out = img.copy()
     out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
     
     return out, contours
@@ -478,7 +602,7 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000000_BV1.png"
+    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
     file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000056.png"
     img = cv2.imread(str(file))
     imgFrame2 = cv2.imread(str(file2))
@@ -519,25 +643,11 @@ def main():
     testingImg(edgy,claheTest,"Edgy","Clahetest")
     testingImg(secondEdgy,edgy,"Second Edgy","edgy")
 
-    
-    
-    
-    
-    img1Zoom,data,connected = boxCompare(secondEdgy)
+    img1Zoom,data = boxCompare(secondEdgy)
     testingImg(img1Zoom,edgy,"Zoom","img")
-
-    guessedLines,cat=LayerBounderiesCatDetermin(connected,secondEdgy)
-    #showImg(lines,"Lines")
-    showImg(overlay(guessedLines,newImg),"The Norm")
-    testingImg(guessedLines,secondEdgy,"GeussedLines","Current Edge")
 
     trim1,trim2=compareImageValueThresholdEdges(newImg,claheTest)
     testingImg(trim1,trim2,"TRIM 1!!!!!","TRIM 2")
-
-
-
-
-
 
     plt.figure()
     plt.hist(img.ravel(),256,[0,256])
@@ -720,7 +830,6 @@ def boxCompare(edges1,img):
     The second is a Label which is the id of the connected components part.
     the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
     the last is the center of the connected components via X and Y (x,y)"""
-
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
     tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
  
@@ -752,7 +861,7 @@ def boxCompare(edges1,img):
                 j+=1
  
         overlapArr.append((x,y,w,h,area))
-    
+ 
     data=[]
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
