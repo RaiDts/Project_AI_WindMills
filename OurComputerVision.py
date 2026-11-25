@@ -705,12 +705,35 @@ def main():
 
 
 
+
+def overlay(img1, img2, alpha=0.5):
+    "Makes an overlay of 2 pictures which must be the same size"
+    if img1.ndim == 2:
+        img1 = cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
+    if img2.ndim == 2:
+        img2 = cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
+    if img1.shape != img2.shape:
+        img2 = cv2.resize(img2, (img1.shape[1], img1.shape[0]))
+    return cv2.addWeighted(img1, alpha, img2, 1 - alpha, 0)
+
+
+
+
 def gausian(image, kernel = 5): # insert kernel size
     image = np.array(image,np.uint8)
     if not (kernel % 2):  kernel = kernel+1
     kernel = [kernel,kernel]
     return cv2.GaussianBlur(image,kernel,0)
 
+
+def to_gray(img):
+    if img.ndim == 2:
+            return img
+    if img.shape[2] == 1:
+            return img[:, :, 0]
+    if img.shape[2] == 4:
+        return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
 """This Class will be used to find comparisons between edges and thresholded images. 
@@ -723,17 +746,9 @@ def compareImageValueThresholdEdges(img1, img2):
     thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
     thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
  
-    boxed,data = boxCompare(edges1)
+    boxed,data,connected = boxCompare(edges1)
  
-    bigArea = 0
-    areaKey = 0
-    for i in range(len(data)):
-        x,y,w,h,area = data[i]
-        if (area>bigArea):
-            bigArea=area
-            areaKey=i
- 
-    x,y,w,h,area = data[areaKey]
+    x,y,w,h,area = datakey(data)
     trim1=img1.copy()
     trim2=img2.copy()
     trim1 = trim1[y:y+h,x:x+w]
@@ -752,14 +767,6 @@ def compareImageValueThresholdEdges(img1, img2):
     else:
         print("Probably CATEGORY 3 OR 4")
  
-    def to_gray(img):
-        if img.ndim == 2:
-            return img
-        if img.shape[2] == 1:
-            return img[:, :, 0]
-        if img.shape[2] == 4:
-            return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
-        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
  
     trim1 = to_gray(trim1)
     trim2 = to_gray(trim2)
@@ -779,7 +786,12 @@ def compareImageValueThresholdEdges(img1, img2):
  
  
 def findLayerBounderies(cca,gray):
+    """needs data from CCA and an img so it can attempt to return a direct value this value will be and indication
+    of which class it think it is"""
     filteredMask=np.zeros_like(gray)
+    number, labels, stats, _ = cca
+    sizes = np.sort(np.maximum(stats[1:, cv2.CC_STAT_WIDTH], stats[1:, cv2.CC_STAT_HEIGHT]))[::-1]
+    print(number, sizes[:20])
  
     for i in range(1,cca[0]):
         x, y, w, h, area = cca[2][i]
@@ -792,16 +804,61 @@ def findLayerBounderies(cca,gray):
         aspect_ratio = max(w, h) / max(1, min(w, h))
  
         # Behold primært aflange områder
-        if max(w, h) < 18 or aspect_ratio < 2:
+        if max(w, h) < 18 or aspect_ratio < 1:
             continue
  
         filteredMask[cca[1] == i] = 255
+    
  
-    return
+    return filteredMask
+
+
+
+def LayerBounderiesCatDetermin(data,cca,img):
+    gray=to_gray(img)
+    maskBound=findLayerBounderies(cca,gray)
+    lines=BounderiesCandidates(data,cca,maskBound)
+
+    out, contours = contourSegmentation(maskBound,True)
+
+
+    # placeholder rule: decide from the long structures that survived
+    longest = max((cv2.arcLength(c, False) for c in contours), default=0)
+    return lines,out,(3 if longest > 200 else 1)
+
+
+
+def BounderiesCandidates(data,cca,lines,minLengthRatio=0.):
+    out=lines.copy()
+    out=cv2.cvtColor(out,cv2.COLOR_GRAY2BGR)
+    number,label,stats,__=cca
+    x,y,w,h,area=datakey(data)
+    out=out[y:y+h,x:x+w]
+
+    inside = []
+    for i in range(1,number-1):
+        x1, y1, w1, h1, area1 = stats[i]
+        cx, cy = x1 + w1 // 2, y1 + h1 // 2
+        if area1 > 300 and x < cx < x + w and y < cy < y + h:
+            inside.append((int(cx), int(cy)))
+
+    inside.sort()
+    for p1, p2 in zip(inside, inside[1:]):
+        p1Local = (p1[0] - x, p1[1] - y)
+        p2Local = (p2[0] - x, p2[1] - y)
+        cv2.line(out, p1Local, p2Local, (0, 255, 255), 2)
+    
+    return out
+
+def matchPrevLayer():
+    pass
+
+
+
  
  
-def boxCompare(edges1):
-    """Finding the bounding box of the two images and comparing them."""
+def boxCompare(edges1,img):
+    """Finding the bounding box of an image to find where we need to look after damages"""
  
     """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
     The output one gets is 4 elements, the first number is the number of connected components.
@@ -843,20 +900,47 @@ def boxCompare(edges1):
     data=[]
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
-        cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
-        data.append((x,y,w,h,area))
+        if (boxHasContent(img,(x,y,w,h))):
+            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
+            data.append((x,y,w,h,area))
  
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
  
-    return out,data
+    return out,data,connected1
  
 
         
         
-        
-            
+def boxHasContent(img, box, zeroLimit=0.35):
+    """False if at least zeroLimit (35%) of the pixels inside the box are exactly 0, else True."""
+    x, y, w, h = box[:4]
 
+    x0, y0 = max(int(x), 0), max(int(y), 0)
+    x1, y1 = min(int(x + w), img.shape[1]), min(int(y + h), img.shape[0])
+
+    region = img[y0:y1, x0:x1]
+    if region.size == 0:
+        return False
+
+    if region.ndim == 3:
+        zero = np.all(region == 0, axis=2)
+    else:
+        zero = (region == 0)
+
+    return zero.mean() < zeroLimit 
+
+
+def datakey(data):
+    bigArea = 0
+    areaKey = 0
+    for i in range(len(data)):
+        x,y,w,h,area = data[i]
+        if (area>bigArea):
+            bigArea=area
+            areaKey=i
+    x,y,w,h,area = data[areaKey]
+    return data[areaKey]
             
 
         

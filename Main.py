@@ -68,9 +68,10 @@ def pipeline(image):
         master = [None, None]
     step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 25.5/2)
 
-    # step8,data,connected = ocv.boxCompare(step4,step7)
+    step8,data,connected = ocv.boxCompare(step4,step7)
+    step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
 
-    step9 = ocv.detect_layers(step7, contours2)
+    step10 = ocv.detect_layers(step7, contours2)
     
     #ocv.showImg(step4,"Edge Detection")
     #ocv.showImg(step5,"Contour Segmentation")
@@ -78,9 +79,12 @@ def pipeline(image):
     ocv.showImg(step6,"Filtered Contours") 
     ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
     #ocv.showImg(step8,"Boxed Compare")
-    ocv.showImg(step9, "Added detection")
     
     
+    ocv.showImg(step8,"Boxed Compare")
+    ocv.showImg(step9,"lines")
+
+    ocv.showImg(step10, "Added detection")
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
