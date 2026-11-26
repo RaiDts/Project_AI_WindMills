@@ -11,14 +11,15 @@ feature analysis → Machine learning classification"""
 
 
 
-def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 5, pad = 1):
+def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pad = 1, diffMinMax = [1,4]):
 
     width = brightnessLayers.shape[1]
     height = brightnessLayers.shape[0]
-    vis = brightnessLayers
+    vis = brightnessLayers.copy()
     vecArray = create_vectors_from_contours(contours,chunkSize= chunkSize)
     # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
     meanArray = []
+    diffArray = []
     for i, vecInfo in enumerate(vecArray):
         normalized = vecInfo[0]
         centroid = vecInfo[1]
@@ -78,19 +79,34 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 5, pa
         maskB = onLine & (orthogonal < 0) & (orthogonal >= -sampleSize)
 
         if cutOut[maskA].size > 0:
-            meanA = np.mean(cutOut[maskA])
+            meanA = np.mean(cutOut[maskA]).astype(float)
         else: continue
         if cutOut[maskB].size > 0:
-            meanB = np.mean(cutOut[maskB])
+            meanB = np.mean(cutOut[maskB]).astype(float)
         else: continue
 
         meanArray.append([meanA,meanB])
 
-        # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
         
-        if meanA//25.5 == meanB//25.5:
+        # we can now sort these values, we know that the top coat is very bright, and then the layers are generally dark with less change between them
+        # so we can take the square root to get the best spectrum and then 
+        squaredA= np.sqrt(meanA)
+        squaredB= np.sqrt(meanB)
+        
+        diff = np.clip(np.round(abs(squaredA-squaredB)),0,16).astype(int)
+        
+        #print("Found layer diff for contour ",i,"-> ",diff)
+
+
+        if (diff < diffMinMax[0]) or (diff > diffMinMax[1]):
             continue 
 
+        # with the diff we can then multiply it with darker colors to prioritize inner damage
+        prioDiff = diff*(16-np.mean([squaredA,squaredB]))
+        diffArray.append(prioDiff)
+
+
+        # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
         pt_start = tuple(np.round(globalVectorStart).astype(int))
         pt_end = tuple(np.round(globalVectorEnd).astype(int))
         pt_center = tuple(np.round(centroid).astype(int))
@@ -105,14 +121,14 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 5, pa
         # Centroid marker
         cv2.circle(vis, pt_center, 1, (0, 0, 255), -1)
 
-
         # --------------------------------------------------- Above is Temp for Troubleshooting------------------------------------------
 
 
     # we now have an array with mean pixel values for each side of each contour, we can now compare those values to eachother to see if we are going down a layer.
     # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
+    #print("total diff: ",sum(diffArray))
 
-    return vis
+    return vis, diffArray
 
 
 def create_vectors_from_contours(contours, chunkSize = 8):
@@ -174,7 +190,7 @@ def create_vectors_from_contours(contours, chunkSize = 8):
 
 
 
-def detect_brightness_layers(image, master, trustMaster, binSize = 10): # note that Master should only be the curve or the line, never both
+def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note that Master should only be the curve or the line, never both
     img = np.array(cv2.cvtColor(image.copy(),cv2.COLOR_BGR2GRAY)) # creates a pure grayscale img for eaiser handling
     width = img.shape[1]
     height = img.shape[0]
@@ -245,11 +261,12 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         if preventRecursion:
             return image.copy(), contours, False, [None,None], image.copy()
         else:
-            print("Searching for lower edge...")
+            #print("Searching for lower edge...")
             flipped = flip_all_contours(contours, height)
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
-                print("Found edge")
+                #print("Found edge")
+                pass
             else:
                 print("No edge found - don't use advanced contour result.") 
             return output, contoursLeft, detection, master, orientated
@@ -257,7 +274,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
         
     # Sort candidates by their horizontal position (X position)
     prcCntArr.sort(key=lambda item: item[3][0])
-    print("contours left: ",len(prcCntArr))
+    #print("contours left: ",len(prcCntArr))
 
     filteredPrcCnt = pass_only_higher_contours(prcCntArr)
     # next we filter based on how close each contour is to each other, but we need to sort it again
@@ -282,15 +299,16 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
 
 
     if (not masterCurve ) or (CurveLineFit >  MCmaxlinefit):
-        print("Coefficient error - polynomial doesn't fit.")
+        #print("Coefficient error - polynomial doesn't fit.")
         if preventRecursion:
             return image.copy(), contours, False, [None,None], image.copy()
         else:
-            print("Looking for bottom edge instead...")
+            #print("Looking for bottom edge instead...")
             flipped = flip_all_contours(contours, height) # flips all contours vertically
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
-                print("Found edge")
+                #print("Found edge")
+                pass
             else:
                 print("No edge found - don't use advanced contour result.") 
             return output, contoursLeft, detection, master, orientated
@@ -371,7 +389,7 @@ def master_curve(filtered_prcCnt,width,MCmaxlinefit):
     
     #checking if the line and curve match closely
     Mcurve_Mline_fit = np.mean(np.abs(master_curve(plot_x)-master_line(plot_x)))
-    print("Advanced Contour Master Curve to Master line fit is: ",Mcurve_Mline_fit)
+    #print("Advanced Contour Master Curve to Master line fit is: ",Mcurve_Mline_fit)
     
 
     return master_curve, master_line, Mcurve_Mline_fit
@@ -504,7 +522,7 @@ def Check_contour_bbox_gaps(filtered_prcCnt, removeOutliers,width):
             if yDistBounds <= removeOutliers: # check if this neighbor is within acceptable y range
                 neighbors += 1
     
-        print("Contour: ",i," x = ",currX+(currH/2),"Neighbors: ",neighbors)
+        #print("Contour: ",i," x = ",currX+(currH/2),"Neighbors: ",neighbors)
         if (neighbors >= 2) or (currW > width/4):
             rmvdprcCnt.append(item) # keep contour if close to its neighbors
     
@@ -606,7 +624,7 @@ def contourSegmentation(img):
 
     # find the longest contour
     high_length = max((cv2.arcLength(c, closed=True) for c in contours), default=0)
-    print("Highest arc length:", high_length)
+    #print("Highest arc length:", high_length)
 
     out = img.copy()
     out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)

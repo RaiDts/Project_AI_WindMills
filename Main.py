@@ -62,16 +62,23 @@ def pipeline(image):
     step3 = ocv.bilateral(step2)
     step4 = ocv.edging(step3)
     step5, contours = ocv.contourSegmentation(step3)
-    step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 15, preventRecursion= False, troubleshooting= troubleshooting)
-
+    step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
+    #Line fit was 15
     if not trustCntRemoval:
         master = [None, None]
-    step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 25.5/2)
+    step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
-    step8,data,connected = ocv.boxCompare(step4,step7)
-    step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
+    #step8,data,connected = ocv.boxCompare(step4,step7)
+    #step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
 
-    step10 = ocv.detect_layers(step7, contours2)
+    step10, diffArray = ocv.detect_layers(step7, contours2)
+
+    diffSum = np.sum(diffArray).astype(float)
+    highestDamageSeen = 2500.0
+    damageprc = (diffSum/highestDamageSeen)
+    print("total damage layer steps found: ",int(diffSum))
+    print("Calculated damage procent: ",damageprc*100,"%")
+
     
     #ocv.showImg(step4,"Edge Detection")
     #ocv.showImg(step5,"Contour Segmentation")
@@ -81,8 +88,8 @@ def pipeline(image):
     #ocv.showImg(step8,"Boxed Compare")
     
     
-    ocv.showImg(step8,"Boxed Compare")
-    ocv.showImg(step9,"lines")
+    #ocv.showImg(step8,"Boxed Compare")
+    #ocv.showImg(step9,"lines")
 
     ocv.showImg(step10, "Added detection")
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
