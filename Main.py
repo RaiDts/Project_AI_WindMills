@@ -57,7 +57,7 @@ def pipeline(image):
     """
     troubleshooting = False
 
-    step1 = ocv.trimSide(image,410)
+    step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1)
     step3 = ocv.bilateral(step2)
     step4 = ocv.edging(step3)
@@ -68,8 +68,9 @@ def pipeline(image):
         master = [None, None]
     step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
-    #step8,data,connected = ocv.boxCompare(step4,step7)
-    #step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
+    testfix = ocv.edging(orientatedImage)
+    step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
+    step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
 
     step10, diffArray = ocv.detect_layers(step7, contours2)
 
@@ -78,18 +79,14 @@ def pipeline(image):
     damageprc = (diffSum/highestDamageSeen)
     print("total damage layer steps found: ",int(diffSum))
     print("Calculated damage procent: ",damageprc*100,"%")
-
     
-    #ocv.showImg(step4,"Edge Detection")
-    #ocv.showImg(step5,"Contour Segmentation")
-    #ocv.showImg(step3,"Bilateral cleanup")
+    ocv.showImg(step4,"Edge Detection")             
+    ocv.showImg(step5,"Contour Segmentation")
+    ocv.showImg(step3,"Bilateral cleanup")  
     ocv.showImg(step6,"Filtered Contours") 
     ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
-    #ocv.showImg(step8,"Boxed Compare")
-    
-    
-    #ocv.showImg(step8,"Boxed Compare")
-    #ocv.showImg(step9,"lines")
+    ocv.showImg(step8,"Boxed Compare")
+    ocv.showImg(step9,"lines")
 
     ocv.showImg(step10, "Added detection")
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)

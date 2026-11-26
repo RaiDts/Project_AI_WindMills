@@ -837,7 +837,7 @@ def LayerBounderiesCatDetermin(data,cca,img):
     maskBound=findLayerBounderies(cca,gray)
     lines=BounderiesCandidates(data,cca,maskBound)
 
-    out, contours = contourSegmentation(maskBound,True)
+    out, contours = contourSegmentation(maskBound)
 
 
     # placeholder rule: decide from the long structures that survived
@@ -875,7 +875,7 @@ def matchPrevLayer():
 
  
  
-def boxCompare(edges1,img):
+def boxCompare(edges1,img,contours2):
     """Finding the bounding box of an image to find where we need to look after damages"""
  
     """conectedcomponentsWithStats runs a grassfire algorithm to find connectivity in the image.
@@ -918,35 +918,29 @@ def boxCompare(edges1,img):
     data=[]
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
-        if (boxHasContent(img,(x,y,w,h))):
+        if (boxHasContent(img,(x,y,w,h),contours2)):
             cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
             data.append((x,y,w,h,area))
- 
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
+
+    xD,yD,wD,hD,areaD=datakey(data)       
+    print("Biggest area is:", areaD)
  
     return out,data,connected1
  
 
         
         
-def boxHasContent(img, box, zeroLimit=0.35):
-    """False if at least zeroLimit (35%) of the pixels inside the box are exactly 0, else True."""
+def boxHasContent(img, box,contours2):
+    """False if no contour lies inside the box, else True."""
     x, y, w, h = box[:4]
-
-    x0, y0 = max(int(x), 0), max(int(y), 0)
-    x1, y1 = min(int(x + w), img.shape[1]), min(int(y + h), img.shape[0])
-
-    region = img[y0:y1, x0:x1]
-    if region.size == 0:
-        return False
-
-    if region.ndim == 3:
-        zero = np.all(region == 0, axis=2)
-    else:
-        zero = (region == 0)
-
-    return zero.mean() < zeroLimit 
+    for c in contours2:
+        cx, cy, cw, ch = cv2.boundingRect(c)
+        mx, my = cx + cw // 2, cy + ch // 2
+        if x <= mx < x + w and y <= my < y + h:
+            return True
+    return False
 
 
 def datakey(data):
