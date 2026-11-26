@@ -68,10 +68,11 @@ def pipeline(image):
         master = [None, None]
     step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 25.5)
 
-    step8,data,connected = ocv.boxCompare(step4,step7)
+
+    testfix = ocv.edging(orientatedImage)
+    step8,data,connected = ocv.boxCompare(testfix,step7)
     step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
 
-    
     ocv.showImg(step4,"Edge Detection")
     ocv.showImg(step5,"Contour Segmentation")
     ocv.showImg(step3,"Bilateral cleanup")
