@@ -20,6 +20,7 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
     meanArray = []
     diffArray = []
+    centroids = []
     for i, vecInfo in enumerate(vecArray):
         normalized = vecInfo[0]
         centroid = vecInfo[1]
@@ -104,7 +105,7 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         # with the diff we can then multiply it with darker colors to prioritize inner damage
         prioDiff = diff*(16-np.mean([squaredA,squaredB]))
         diffArray.append(prioDiff)
-
+        centroids.append(centroid)
 
         # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
         pt_start = tuple(np.round(globalVectorStart).astype(int))
@@ -128,7 +129,7 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
     #print("total diff: ",sum(diffArray))
 
-    return vis, diffArray
+    return vis, diffArray, centroids
 
 
 def create_vectors_from_contours(contours, chunkSize = 8):
@@ -188,6 +189,58 @@ def create_vectors_from_contours(contours, chunkSize = 8):
     return vectorArray
 
 
+def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 10, falloff = 5):
+    locations = np.array(locations)
+    darkSpots = np.array(darkSpots)
+    pinHoleArray = []
+
+    for location in locations:
+        x = location[0] #x location for the centroid
+        y = location[1] #y location for the centroid
+
+        darkPixelsNear = 0
+        pinholeChance = []
+        for darkpixel in darkSpots:
+            px = darkpixel[0]
+            py = darkpixel[1]
+            val = darkpixel[2]
+            distX = max(abs(px-x),1) # ensures a minimum of 1 distance
+            distY = max(abs(py-y),1)
+            dist = np.sqrt(distX**2+distY**2)
+
+            if dist > range:
+                continue # if the pixel is not within range of the contour then we go to the next one
+
+            # now we get to calculate chance, the darker a pixel is the higher chance so lets say
+            pinChance = np.clip(1-(float(val*0.05)),0.0,1.0)
+            #then we apply this chance to darkpixelsNear so we get a full combined look
+            darkPixelsNear  += 1
+            pinholeChance.append(pinChance)
+
+
+        fallOffCoeff = float(falloff)/100
+        nearMod = 1-(float(abs(darkPixelsNear-estimatedSize))*fallOffCoeff) 
+        nearMod = max(nearMod,0.0) # clamping to 0 
+        if len(pinholeChance) > 0:
+            pinholeChance = np.mean(pinholeChance)
+        else: 
+            pinholeChance = 0.0
+
+        finalChance = pinholeChance*nearMod
+        print("Possible Pinhole with: ",finalChance,"%"," chance, based on amountMod: ",nearMod,"%"," and pinhole chance for each pixel: ",pinholeChance)
+        
+        pinHoleArray.append(finalChance)
+
+    if len(pinHoleArray) > 0:
+        totalPinholeChance = np.max(pinHoleArray)
+    else:
+        totalPinholeChance = 0.0
+
+    return totalPinholeChance
+
+
+
+
 
 
 def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note that Master should only be the curve or the line, never both
@@ -201,7 +254,7 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note th
 
         master = Polynomial.fit(top_x, top_y, deg=1)
 
-    # gets the brightest and darkest pixel, but only from the actual blade and not the background:
+    
     yGrid, xGrid = np.indices((height, width))
     masterY = master(xGrid)
 
@@ -210,6 +263,16 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note th
 
     bladePixels = img[bladeMask] # the maske which only allows the pixels below the master line/curve
 
+
+    # gets the darkest pixel, but only from the actual blade and not the background:
+    darkestVal = np.min(bladePixels)+1
+
+    darkY, darkX = np.where(bladeMask & (img <= darkestVal)) #uses blademask to keep the x,y coordinates
+
+    darkVal = (img[darkY,darkX])
+    
+    darkArray = np.column_stack([darkX,darkY,darkVal])
+    
     if bladePixels.size > 0:
         brightest = int(bladePixels.max())
         darkest = int(bladePixels.min())
@@ -225,6 +288,7 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note th
     
     out= np.zeros_like(img,np.uint8) # creates an empty image 
 
+
     
     for bin in range(bins):
         binMax = brightest-bin*binSize
@@ -237,7 +301,7 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note th
     
 
     
-    return cv2.cvtColor(out,cv2.COLOR_GRAY2BGR)
+    return cv2.cvtColor(out,cv2.COLOR_GRAY2BGR), darkArray
 
 
 

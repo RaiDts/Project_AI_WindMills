@@ -58,11 +58,12 @@ def pipeline(image):
     troubleshooting = False
 
     # Below are the variables which we wish to figure out to output
-    cat0Chance = 0
-    cat1to3Chance = 0
-    cat4PlusChance = 0
-    catChanceArray = []
-    highestChanceCat = 0
+    cat0Chance = float(0)
+    cat1to3Chance = float(0)
+    cat4PlusChance = float(0)
+    catPinholes = float(0)
+    catChanceArray = np.array([],dtype = float)
+    highestChanceCat = float(0)
     warnings = ""
     
 
@@ -73,20 +74,27 @@ def pipeline(image):
     step5, contours = ocv.contourSegmentation(step3)
     step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
     #Line fit was 15
-    if not trustCntRemoval:
+
+    if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
         master = [None, None]
-    step7 = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
+    step7, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
     testfix = ocv.edging(orientatedImage)
     step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
-    #step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
     
-    maxAreaofBBox = max(np.array(data,dtype= int)[:,4])
-    print("testing:",maxAreaofBBox)
-    if maxAreaofBBox > 1000:
-        step10, diffArray = ocv.detect_layers(step7, contours2)
+    
+    maxAreaofBBox = max(np.array(data,dtype= int)[:,4]) #useful for checking if we havge large areas or damage or we should focus on detecting pinholes
+    print("Area of Damage: ",maxAreaofBBox)
+
+    if maxAreaofBBox > 2000:
+        step10, diffArray, centroids = ocv.detect_layers(step7, contours2) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
     else:
-        step10, diffArray = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
+        # damaged area is small, focus on pinholes detection and differentiating between 0 and 1+ 
+        step10, diffArray, centroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
+
+        # using darkArray to compare the positions of contours with dark spots
+        ocv.pinhole_detector(centroids,darkSpotArray)
+
 
     diffSum = np.sum(diffArray).astype(float)
     highestDamageSeen = 15000.0
