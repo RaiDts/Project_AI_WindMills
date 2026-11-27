@@ -57,10 +57,19 @@ def pipeline(image):
     """
     troubleshooting = False
 
+    # Below are the variables which we wish to figure out to output
+    cat0Chance = 0
+    cat1to3Chance = 0
+    cat4PlusChance = 0
+    catChanceArray = []
+    highestChanceCat = 0
+    warnings = ""
+    
+
     step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1)
     step3 = ocv.bilateral(step2)
-    step4 = ocv.edging(step3)
+    #step4 = ocv.edging(step3)
     step5, contours = ocv.contourSegmentation(step3)
     step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
     #Line fit was 15
@@ -70,23 +79,31 @@ def pipeline(image):
 
     testfix = ocv.edging(orientatedImage)
     step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
-    step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
-
-    step10, diffArray = ocv.detect_layers(step7, contours2)
+    #step9,tenth,rand=ocv.LayerBounderiesCatDetermin(data,connected,step7)
+    
+    maxAreaofBBox = max(np.array(data,dtype= int)[:,4])
+    print("testing:",maxAreaofBBox)
+    if maxAreaofBBox > 1000:
+        step10, diffArray = ocv.detect_layers(step7, contours2)
+    else:
+        step10, diffArray = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
 
     diffSum = np.sum(diffArray).astype(float)
-    highestDamageSeen = 2500.0
+    highestDamageSeen = 15000.0
     damageprc = (diffSum/highestDamageSeen)
     print("total damage layer steps found: ",int(diffSum))
-    print("Calculated damage procent: ",damageprc*100,"%")
+    if damageprc < 1: cat = 3
+    else: cat = 4
+    print("Calculated damage procent: ",damageprc*100,"% ~ cat: ",cat)
     
-    ocv.showImg(step4,"Edge Detection")             
-    ocv.showImg(step5,"Contour Segmentation")
-    ocv.showImg(step3,"Bilateral cleanup")  
+    
+    #ocv.showImg(step4,"Edge Detection")             
+    #ocv.showImg(step5,"Contour Segmentation")
+    #ocv.showImg(step3,"Bilateral cleanup")  
     ocv.showImg(step6,"Filtered Contours") 
     ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
     ocv.showImg(step8,"Boxed Compare")
-    ocv.showImg(step9,"lines")
+    #ocv.showImg(step9,"lines")
 
     ocv.showImg(step10, "Added detection")
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
@@ -101,7 +118,21 @@ def pipeline(image):
     ocv.showImg(img1Zoom,"Zoom1 Thresholded Gray and Rect")
     ocv.showImg(img2Zoom,"Zoom2")"""
 
-    return
+
+
+
+
+    # lets print the given output:
+    print("-- -- -- -- -- OUTPUT -- -- -- -- --")
+    #print("Category with highest chance: ",highestChanceCat)
+    #print("")
+    #print("Category: no damage chance: ",catChanceArray[0])
+    #print("Category: 3 and below chance: ",catChanceArray[1])
+    #print("Category: 4 and above chance: ",catChanceArray[2])
+
+
+
+    return highestChanceCat, catChanceArray, warnings
 
 
 
