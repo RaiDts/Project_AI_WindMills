@@ -22,7 +22,9 @@ if RUN_ANOTHER_ONE:
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
-def main_loop():
+def main_loop(runThroughAll = False):
+    results = []
+
     # Open tkinter window for one image or whole image folder to process:
     image_paths = choose_input_menu()
 
@@ -43,32 +45,41 @@ def main_loop():
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
         grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
-        ocv.showImg(image,"Original:")
-        pipeline(image)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
+        if not runThroughAll:
+            ocv.showImg(image,"Original:")
+
+        results.append(pipeline(image, runThroughAll))
+        if not runThroughAll:
+            cv2.waitKey(0)
+            cv2.destroyAllWindows()
+
+    print("Printing all results: ")
+    for i, result in enumerate(results):
+        print("img: ",i,", Cat: ",result[0][1])
 
 
 
 
-def pipeline(image):
+
+
+def pipeline(image, runThroughAll):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
     troubleshooting = False
-
+    areaThresh = 5000
+    wantedAvglight = 255/2
     # Below are the variables which we wish to figure out to output
     cat0Chance = float(0)
     cat1to3Chance = float(0)
     cat4PlusChance = float(0)
     catPinholes = float(0)
-    catChanceArray = np.array([],dtype = float)
     highestChanceCat = float(0)
     warnings = ""
     
 
     step1 = ocv.trimSide(image,100)
-    step2 = ocv.lightRemoval(step1)
+    step2 = ocv.lightRemoval(step1,wantedAvglight)
     step3 = ocv.bilateral(step2)
     #step4 = ocv.edging(step3)
     step5, contours = ocv.contourSegmentation(step3)
@@ -84,36 +95,37 @@ def pipeline(image):
     
     
     maxAreaofBBox = max(np.array(data,dtype= int)[:,4]) #useful for checking if we havge large areas or damage or we should focus on detecting pinholes
-    print("Area of Damage: ",maxAreaofBBox)
+    #print("Area of Damage: ",maxAreaofBBox)
 
-    if maxAreaofBBox > 2000:
-        step10, diffArray, centroids = ocv.detect_layers(step7, contours2) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    else:
-        # damaged area is small, focus on pinholes detection and differentiating between 0 and 1+ 
-        step10, diffArray, centroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
 
-        # using darkArray to compare the positions of contours with dark spots
-        ocv.pinhole_detector(centroids,darkSpotArray)
+    step10, diffArray, centroids = ocv.detect_layers(step7, contours2) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
 
+    # using darkArray to compare the positions of contours with dark spots
+    catPinholes = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
+    
 
     diffSum = np.sum(diffArray).astype(float)
-    highestDamageSeen = 15000.0
-    damageprc = (diffSum/highestDamageSeen)
-    print("total damage layer steps found: ",int(diffSum))
-    if damageprc < 1: cat = 3
-    else: cat = 4
-    print("Calculated damage procent: ",damageprc*100,"% ~ cat: ",cat)
+    highestDamageSeen = 14955.0 # for a cat 3
+    highestDamageArea = 28991 # for a cat 3
+    dmgPerArea = diffSum/max(maxAreaofBBox,areaThresh) # ensures that low amounts of damage detections or dirt isnt passed becuase of a low area
+    damageprc = np.clip((dmgPerArea/(highestDamageSeen/highestDamageArea)),0.0,2.0)
     
+    #print("total damage layer steps found: ",int(diffSum))
+    #if damageprc < 1: cat = 3
+    #else: cat = 4
+    #print("Calculated damage procent: ",damageprc*100,"% ~ cat: ",cat)
     
-    #ocv.showImg(step4,"Edge Detection")             
-    #ocv.showImg(step5,"Contour Segmentation")
-    #ocv.showImg(step3,"Bilateral cleanup")  
-    ocv.showImg(step6,"Filtered Contours") 
-    ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
-    ocv.showImg(step8,"Boxed Compare")
-    #ocv.showImg(step9,"lines")
+    if not (runThroughAll):
+        #ocv.showImg(step4,"Edge Detection")             
+        #ocv.showImg(step5,"Contour Segmentation")
+        #ocv.showImg(step3,"Bilateral cleanup")  
+        ocv.showImg(step6,"Filtered Contours") 
+        ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
+        ocv.showImg(step8,"Boxed Compare")
+        #ocv.showImg(step9,"lines")
 
-    ocv.showImg(step10, "Added detection")
+        ocv.showImg(step10, "Added detection")
     """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
     equ = cv2.equalizeHist(gray)
     res = np.hstack((gray, equ))
@@ -128,18 +140,54 @@ def pipeline(image):
 
 
 
+    cat0Chance = 100-(maxAreaofBBox/50)-np.clip((damageprc*100),0.0,100.0)
 
+    if damageprc > 0.5 :
+        cat1to3Chance = 100-(damageprc*100-50) - (1-(maxAreaofBBox/highestDamageArea))*100/2
+    else: 
+        cat1to3Chance = damageprc*200 - (1-(maxAreaofBBox/highestDamageArea))*100
+    
+    cat4PlusChance = min((damageprc*100)-50,100) - (1-(maxAreaofBBox/highestDamageArea))*100/2
+    
+    catPinholes = np.clip(catPinholes*np.clip(1-(cat1to3Chance+cat4PlusChance)/200,0.5,1.0),0.0,100.0)
+    
+    warnings = []
+    sortedArr = np.sort([cat0Chance,cat1to3Chance,cat4PlusChance,catPinholes])
+    idx = len(sortedArr)-1
+    if sortedArr[idx]-sortedArr[idx-1] < 10:
+        warnings.append("Detection is unsure, manual categorization might be nessecary")
+    
+    
+    if cat0Chance == sortedArr[idx]: 
+        highestChanceCat = [0,"No damage",sortedArr[idx]]
+    elif cat1to3Chance == sortedArr[idx]: 
+        highestChanceCat = [3,"3 or below",sortedArr[idx]]
+    elif cat4PlusChance == sortedArr[idx]: 
+        highestChanceCat = [4,"4 or above",sortedArr[idx]]
+    elif catPinholes == sortedArr[idx]: 
+        highestChanceCat = [3,"Pinholes",sortedArr[idx]]
 
+    # 0 is no damage, 3 is 3 or below, basically that this can be repaired, 4 is beyond repair capabilities
     # lets print the given output:
     print("-- -- -- -- -- OUTPUT -- -- -- -- --")
-    #print("Category with highest chance: ",highestChanceCat)
-    #print("")
-    #print("Category: no damage chance: ",catChanceArray[0])
-    #print("Category: 3 and below chance: ",catChanceArray[1])
-    #print("Category: 4 and above chance: ",catChanceArray[2])
 
+    print("Category with highest chance: ",highestChanceCat[1]," with: ",highestChanceCat[2],"%"," chance")
+    print("")
+    print("Category: no damage chance: ",cat0Chance,"%")
+    print("Category: 3 and below chance: ",cat1to3Chance,"%")
+    print("Category: 4 and above chance: ",cat4PlusChance,"%")
+    print("Category: Pinholes: ",catPinholes,"%")
+    print("-- -- -- -- -- WARNINGS -- -- -- -- --")
+    if len(warnings) == 0:
+        warnings.append("No Warnings")
+    for warning in warnings:
+        print(warning)
 
-
+    catChanceArray = []
+    catChanceArray.append(cat0Chance)
+    catChanceArray.append(cat1to3Chance)
+    catChanceArray.append(cat4PlusChance)
+    catChanceArray.append(catPinholes)
     return highestChanceCat, catChanceArray, warnings
 
 

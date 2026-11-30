@@ -189,7 +189,7 @@ def create_vectors_from_contours(contours, chunkSize = 8):
     return vectorArray
 
 
-def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 10, falloff = 5):
+def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, falloff = 1.5):
     locations = np.array(locations)
     darkSpots = np.array(darkSpots)
     pinHoleArray = []
@@ -212,22 +212,23 @@ def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 10, fallof
                 continue # if the pixel is not within range of the contour then we go to the next one
 
             # now we get to calculate chance, the darker a pixel is the higher chance so lets say
-            pinChance = np.clip(1-(float(val*0.05)),0.0,1.0)
+            pinChance = np.clip(0.999**float(val)-(float(val)*0.015),0.0,1.0)
             #then we apply this chance to darkpixelsNear so we get a full combined look
             darkPixelsNear  += 1
             pinholeChance.append(pinChance)
 
 
-        fallOffCoeff = float(falloff)/100
-        nearMod = 1-(float(abs(darkPixelsNear-estimatedSize))*fallOffCoeff) 
-        nearMod = max(nearMod,0.0) # clamping to 0 
+        fallOffCoeff = float(falloff)/100.0
+        nearDiff = float(abs(darkPixelsNear-estimatedSize)) 
+        print(darkPixelsNear)
+        nearMod = max((0.99**nearDiff)-nearDiff*fallOffCoeff,0.0) # clamping to 0 
         if len(pinholeChance) > 0:
             pinholeChance = np.mean(pinholeChance)
         else: 
             pinholeChance = 0.0
 
         finalChance = pinholeChance*nearMod
-        print("Possible Pinhole with: ",finalChance,"%"," chance, based on amountMod: ",nearMod,"%"," and pinhole chance for each pixel: ",pinholeChance)
+        print("Possible Pinhole with: ",finalChance*100,"%"," chance, based on amountMod: ",nearMod*100,"%"," and pinhole chance for each pixel: ",pinholeChance*100)
         
         pinHoleArray.append(finalChance)
 
@@ -243,7 +244,7 @@ def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 10, fallof
 
 
 
-def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note that Master should only be the curve or the line, never both
+def detect_brightness_layers(image, master, trustMaster, binSize = 2,allowance = 15): # note that Master should only be the curve or the line, never both
     img = np.array(cv2.cvtColor(image.copy(),cv2.COLOR_BGR2GRAY)) # creates a pure grayscale img for eaiser handling
     width = img.shape[1]
     height = img.shape[0]
@@ -265,14 +266,28 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2): # note th
 
 
     # gets the darkest pixel, but only from the actual blade and not the background:
-    darkestVal = np.min(bladePixels)+1
+    darkestVal = np.min(bladePixels)+allowance
 
     darkY, darkX = np.where(bladeMask & (img <= darkestVal)) #uses blademask to keep the x,y coordinates
 
     darkVal = (img[darkY,darkX])
     
     darkArray = np.column_stack([darkX,darkY,darkVal])
-    
+    """
+    # - - - - - - - - Below is Troubleshooting, remove before publish - - - - - - - - 
+    print("Loacting dark spots")
+    print("Width: ", width, ", Height: ",height)
+    min_dist = 30.0  # minimum pixel distance from previously printed locations
+    printed_pts = []
+
+    for x, y in zip(darkX.tolist(), darkY.tolist()):
+        if not any(np.hypot(x - px, y - py) < min_dist for px, py in printed_pts):
+            printed_pts.append((x, y))
+            print(f"Dark spot at x={x}, y={y}")
+
+
+    # - - - - - - - - Above is Troubleshooting, remove before publish - - - - - - - - 
+    """
     if bladePixels.size > 0:
         brightest = int(bladePixels.max())
         darkest = int(bladePixels.min())
@@ -668,14 +683,15 @@ def edging(img, lowThreshold=50, highThreshold=150):
 
 
 
-def lightRemoval(img):
+def lightRemoval(img,wanted):
     ksize=(img.shape[1]//2|1,img.shape[0]//2|1)
     blur = cv2.GaussianBlur(img,ksize,0)
     #I(x,y)=R(x,y)+S(x,y) where S is shadows  by bluring we wipe out the details. 
     #So by bluring it we get estimated(S)=G*I
     blur32=np.float32(blur)
     newImg=np.float32(img)*blur32.mean()/np.maximum(blur32,1.0) #I(x,y)/S(x,y) = R(x,y)
-    return np.clip(newImg, 0, 255).astype(np.uint8)
+    correctedBrightness = np.clip(newImg/np.mean(newImg)*wanted,0,255)
+    return np.clip(correctedBrightness, 0, 255).astype(np.uint8)
 
 
 
