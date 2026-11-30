@@ -22,12 +22,12 @@ if RUN_ANOTHER_ONE:
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
-def main_loop(runThroughAll = False):
+def main_loop(runThroughAll = True):
     results = []
 
     # Open tkinter window for one image or whole image folder to process:
     image_paths = choose_input_menu()
-
+    #image_paths = get_user_images("Image folder","C:/Users/gulle/Desktop/testRig")
     if not image_paths:
         print("No images selected or found.")
         return
@@ -44,18 +44,20 @@ def main_loop(runThroughAll = False):
             │                               ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
-        grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
+
+        
         if not runThroughAll:
+            grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
             ocv.showImg(image,"Original:")
 
-        results.append(pipeline(image, runThroughAll))
+        results.append([file_path,pipeline(image, runThroughAll)])
         if not runThroughAll:
             cv2.waitKey(0)
             cv2.destroyAllWindows()
 
     print("Printing all results: ")
-    for i, result in enumerate(results):
-        print("img: ",i,", Cat: ",result[0][1])
+    for result in results:
+        print("img: ",result[0],", Cat: ",result[1][0][1])
 
 
 
@@ -92,24 +94,41 @@ def pipeline(image, runThroughAll):
 
     testfix = ocv.edging(orientatedImage)
     step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
+
+    if len(data) < 1:
+        maxAreaofBBox = 1
+
+    else: 
+        maxAreaofBBox = max(np.array(data,dtype= int)[:,4]) #useful for checking if we havge large areas or damage or we should focus on detecting pinholes
     
-    
-    maxAreaofBBox = max(np.array(data,dtype= int)[:,4]) #useful for checking if we havge large areas or damage or we should focus on detecting pinholes
-    #print("Area of Damage: ",maxAreaofBBox)
 
 
-    step10, diffArray, centroids = ocv.detect_layers(step7, contours2) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10])
+    step10, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step7, contours2, diffMinMax = [1,5], logDiffHistogram = False, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     # using darkArray to compare the positions of contours with dark spots
-    catPinholes = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
+    rawPinholeChance = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
+    catPinholes = rawPinholeChance
     
 
     diffSum = np.sum(diffArray).astype(float)
-    highestDamageSeen = 14955.0 # for a cat 3
+    highestDamageSeen = 11583.0 # calibrated to seperate cat 3 and 4
     highestDamageArea = 28991 # for a cat 3
     dmgPerArea = diffSum/max(maxAreaofBBox,areaThresh) # ensures that low amounts of damage detections or dirt isnt passed becuase of a low area
-    damageprc = np.clip((dmgPerArea/(highestDamageSeen/highestDamageArea)),0.0,2.0)
+    damageRatioRaw = dmgPerArea/(highestDamageSeen/highestDamageArea)
+    damageprc = np.clip(damageRatioRaw,0.0,2.0)
+    mainDiffAttempted = int(np.sum(mainDiffHistogram))
+    diff6PlusCount = int(np.sum(mainDiffHistogram[6:]))
+    diff6PlusRate = diff6PlusCount/max(mainDiffAttempted,1)
+    diff6PlusRateThreshold = 0.002
+    diff6PlusRateScale = 0.005
+    highDiffScoreWeight = 40.0
+    category4ScoreBias = -40.0
+    highDiffScoreAdjustment = highDiffScoreWeight*np.clip(
+        (diff6PlusRate-diff6PlusRateThreshold)/diff6PlusRateScale,
+        -1.0,
+        1.0
+    )
     
     #print("total damage layer steps found: ",int(diffSum))
     #if damageprc < 1: cat = 3
@@ -140,17 +159,23 @@ def pipeline(image, runThroughAll):
 
 
 
-    cat0Chance = 100-(maxAreaofBBox/50)-np.clip((damageprc*100),0.0,100.0)
+    cat0Chance = np.clip(100-(maxAreaofBBox/50)-np.clip((damageprc*100),0.0,100.0),0.0,100.0)
 
     if damageprc > 0.5 :
         cat1to3Chance = 100-(damageprc*100-50) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     else: 
         cat1to3Chance = damageprc*200 - (1-(maxAreaofBBox/highestDamageArea))*100
-    
+
+    cat1to3Chance = np.clip(cat1to3Chance,0.0,100.0)
+
     cat4PlusChance = min((damageprc*100)-50,100) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     
-    catPinholes = np.clip(catPinholes*np.clip(1-(cat1to3Chance+cat4PlusChance)/200,0.5,1.0),0.0,100.0)
-    
+    pinholeScoreModifier = np.clip(1-(cat1to3Chance+cat4PlusChance)/200,0.5,1.0)
+    catPinholes = np.clip(catPinholes*pinholeScoreModifier,0.0,100.0)
+    cat4PlusChance += highDiffScoreAdjustment + category4ScoreBias
+    cat4PlusChance = np.clip(cat4PlusChance,0.0,100.0)
+
+
     warnings = []
     sortedArr = np.sort([cat0Chance,cat1to3Chance,cat4PlusChance,catPinholes])
     idx = len(sortedArr)-1
@@ -169,6 +194,8 @@ def pipeline(image, runThroughAll):
 
     # 0 is no damage, 3 is 3 or below, basically that this can be repaired, 4 is beyond repair capabilities
     # lets print the given output:
+    print("")
+    print("")
     print("-- -- -- -- -- OUTPUT -- -- -- -- --")
 
     print("Category with highest chance: ",highestChanceCat[1]," with: ",highestChanceCat[2],"%"," chance")
@@ -177,6 +204,7 @@ def pipeline(image, runThroughAll):
     print("Category: 3 and below chance: ",cat1to3Chance,"%")
     print("Category: 4 and above chance: ",cat4PlusChance,"%")
     print("Category: Pinholes: ",catPinholes,"%")
+    print("")
     print("-- -- -- -- -- WARNINGS -- -- -- -- --")
     if len(warnings) == 0:
         warnings.append("No Warnings")
@@ -264,7 +292,7 @@ def ask_two_options(question,option1,option2):
     return choise # stays None if the window is closed
 
 
-def get_user_images(choise):
+def get_user_images(choise,auto = False):
 
     root = tk.Tk()
     root.withdraw() # Hides the small tk window while in file exploror
@@ -281,7 +309,10 @@ def get_user_images(choise):
 
     # For getting images from image folder
     elif choise == "Image folder":
-        folder_path = filedialog.askdirectory(title="Select the folder with images")
+        if not auto:
+            folder_path = filedialog.askdirectory(title="Select the folder with images")
+        else:
+            folder_path = auto
         if folder_path:
             # List all files in the directory and filter by valid extensions (case-insensitive)
             try:

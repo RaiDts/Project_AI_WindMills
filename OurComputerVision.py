@@ -11,7 +11,7 @@ feature analysis → Machine learning classification"""
 
 
 
-def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pad = 1, diffMinMax = [1,4]):
+def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pad = 1, diffMinMax = [1,4], logDiffHistogram = False, returnDiffHistogram = False):
 
     width = brightnessLayers.shape[1]
     height = brightnessLayers.shape[0]
@@ -21,6 +21,13 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     meanArray = []
     diffArray = []
     centroids = []
+
+    diffCounts = np.zeros(17, dtype=np.int64)
+    brightnessBandCounts = np.zeros(4, dtype=np.int64)
+    brightnessBandDiff5Counts = np.zeros(4, dtype=np.int64)
+    brightnessBandAccepted = np.zeros(4, dtype=np.int64)
+    brightnessBandWeightedSums = np.zeros(4, dtype=np.float64)
+
     for i, vecInfo in enumerate(vecArray):
         normalized = vecInfo[0]
         centroid = vecInfo[1]
@@ -95,6 +102,12 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         squaredB= np.sqrt(meanB)
         
         diff = np.clip(np.round(abs(squaredA-squaredB)),0,16).astype(int)
+        diffCounts[int(diff)] += 1
+        meanRootBrightness = float(np.mean([squaredA, squaredB]))
+        brightnessBand = min(int(meanRootBrightness // 4), 3)
+        brightnessBandCounts[brightnessBand] += 1
+        if diff == 5:
+            brightnessBandDiff5Counts[brightnessBand] += 1
         
         #print("Found layer diff for contour ",i,"-> ",diff)
 
@@ -106,6 +119,8 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         prioDiff = diff*(16-np.mean([squaredA,squaredB]))
         diffArray.append(prioDiff)
         centroids.append(centroid)
+        brightnessBandAccepted[brightnessBand] += 1
+        brightnessBandWeightedSums[brightnessBand] += prioDiff
 
         # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
         pt_start = tuple(np.round(globalVectorStart).astype(int))
@@ -128,6 +143,25 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     # we now have an array with mean pixel values for each side of each contour, we can now compare those values to eachother to see if we are going down a layer.
     # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
     #print("total diff: ",sum(diffArray))
+
+    if logDiffHistogram:
+        histogram = {
+            int(value): int(count)
+            for value, count in enumerate(diffCounts)
+            if count > 0
+        }
+        attempted = int(np.sum(diffCounts))
+        print("Histogram Info: ")
+        print("> chunkSize: ",chunkSize)
+        print("> sampleSize: ",sampleSize)
+        print("> diffMinMax: ", diffMinMax)
+        print("> attempted: ", attempted)
+        print("> accepted: ",len(diffArray))
+        print("> rejected: ", attempted - len(diffArray))
+        print("> histogram: ", histogram)
+
+    if returnDiffHistogram:
+        return vis, diffArray, centroids, diffCounts
 
     return vis, diffArray, centroids
 
@@ -220,7 +254,7 @@ def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, fallof
 
         fallOffCoeff = float(falloff)/100.0
         nearDiff = float(abs(darkPixelsNear-estimatedSize)) 
-        print(darkPixelsNear)
+        #print(darkPixelsNear)
         nearMod = max((0.99**nearDiff)-nearDiff*fallOffCoeff,0.0) # clamping to 0 
         if len(pinholeChance) > 0:
             pinholeChance = np.mean(pinholeChance)
@@ -228,7 +262,7 @@ def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, fallof
             pinholeChance = 0.0
 
         finalChance = pinholeChance*nearMod
-        print("Possible Pinhole with: ",finalChance*100,"%"," chance, based on amountMod: ",nearMod*100,"%"," and pinhole chance for each pixel: ",pinholeChance*100)
+        #print("Possible Pinhole with: ",finalChance*100,"%"," chance, based on amountMod: ",nearMod*100,"%"," and pinhole chance for each pixel: ",pinholeChance*100)
         
         pinHoleArray.append(finalChance)
 
@@ -1000,12 +1034,14 @@ def boxCompare(edges1,img,contours2):
     for (x, y, w, h, area) in overlapArr:
         if (boxHasContent(img,(x,y,w,h),contours2)):
             cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
+            if area < 1: area = 1 
             data.append((x,y,w,h,area))
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
 
-    xD,yD,wD,hD,areaD=datakey(data)       
-    print("Biggest area is:", areaD)
+    
+    #xD,yD,wD,hD,areaD=datakey(data)      
+    #print("Biggest area is:", areaD)
  
     return out,data,connected1
  
@@ -1031,7 +1067,11 @@ def datakey(data):
         if (area>bigArea):
             bigArea=area
             areaKey=i
-    x,y,w,h,area = data[areaKey]
+    if areaKey < len(data):
+        x,y,w,h,area = data[areaKey]
+    else:
+        print("Issue while getting datakey, length of data is: ",len(data)) 
+        return None
     return data[areaKey]
             
 
