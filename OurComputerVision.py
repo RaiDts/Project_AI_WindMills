@@ -365,11 +365,25 @@ def draw_all_bboxes(image, bbox, color=(0, 255, 255), thickness=1):
     return out
 
 def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset = 10, MCmaxlinefit = 15 ,preventRecursion = False, troubleshooting = False):
-    orientated = image.copy()
+    """
+    The purpose of advanced_contour_Removal is to find the edge between the turbine blade and the background
+    This is in order to remove the contours defining that edge, as that edge isn't true damage and those contours therfore are misleading
+    Additionally this edge can be used to remove the background entirely.
+    """
+    
+    orientated = image.copy() # ensures that output image will have the new orientation
     width = image.shape[1] # width of image
     height = image.shape[0] # height of image
-    removeOutliers = 20 # contours which are more than this amount of pixels away from other contours will not affect the master curve
+    removeOutliers = 20 
+
+    """
+    contours which are more than removeOutliers amount of pixels away from other contours will not affect the master curve
+    the master curve is a curve based on contours which are aligned to the edge of the blade. This is to detect the blade edge
+    when the master curve is found it can be used to remove contours on the edge which doesn't detect actual damage
+    """
+
     prcCntArr = gather_important_contour_info(contours, height, jaggedError)
+    # ^ prcCntArr = Proccessed Contour Array ^
     if not prcCntArr:
         if preventRecursion:
             return image.copy(), contours, False, [None,None], image.copy()
@@ -512,6 +526,13 @@ def master_curve(filtered_prcCnt,width,MCmaxlinefit):
 
 def gather_important_contour_info(contours, height, jaggedError, widthScalar = 1.2):
     prcCntArr = [] # array which will eventually hold the processed contours
+    # ^ prcCntArr = Proccessed Contour Array ^
+    """
+    Proccessed Contour Array, will hold flattened contours, which make them easier to access in loops
+    It also sorts contours based on how jagged they are, if they are too jagged they will be filtered out based on jaggedError
+    Proccessed Contour Array also sort away contours which are placed in the lower half of the image
+    """
+
     for i, contour in enumerate(contours):
         flatCnt = contour.reshape(-1, 2) # flattening the array 
         pointsX = flatCnt[:, 0] # getting x points for the current contour
@@ -700,48 +721,43 @@ def flip_all_contours(contours, height):
 
 
 def bilateral(image):
-    # This is slow, so may not be too useful if we want to be fast
     bilateral = cv2.bilateralFilter(image,7,30,20)
+    # Bilateral works like a gaussion but also weights higher if colors are similar
     return bilateral
 
 
-def trimSide(image,sideLength=100):
-    img = np.array(image.copy())
+def trimSide(image,sideLength=100): # trims the sides of an image by sisdeLength amount (in pxs)
+    img = np.array(image.copy()) #makes a copy so the original isn't affected
     trim = img[:,sideLength:-sideLength]
     return trim
 
 
-def edging(img, lowThreshold=50, highThreshold=150):
+def edgeDetection(img, lowThreshold=50, highThreshold=150): # uses canny edge detection 
     edges = cv2.Canny(img, lowThreshold, highThreshold)
     return edges
 
 
 
-def lightRemoval(img,wanted):
-    ksize=(img.shape[1]//2|1,img.shape[0]//2|1)
+def lightRemoval(img,wanted):                       # attempts to remove major light shadows and light effects on the image
+    ksize=(img.shape[1]//2|1,img.shape[0]//2|1)     # size of the kernel to be used on the image
     blur = cv2.GaussianBlur(img,ksize,0)
-    #I(x,y)=R(x,y)+S(x,y) where S is shadows  by bluring we wipe out the details. 
-    #So by bluring it we get estimated(S)=G*I
+    # I(x,y)=R(x,y)+S(x,y) (I = Image, S = Shadow, R = Removed shadows)
+    # Bluring I with G gets an estimated(S)=I/G*mean(G) (S = Shadows, G = Gaussian, I = Image)
     blur32=np.float32(blur)
-    newImg=np.float32(img)*blur32.mean()/np.maximum(blur32,1.0) #I(x,y)/S(x,y) = R(x,y)
-    correctedBrightness = np.clip(newImg/np.mean(newImg)*wanted,0,255)
-    return np.clip(correctedBrightness, 0, 255).astype(np.uint8)
+    newImg=np.float32(img)*wanted/np.maximum(blur32,1.0) #I(x,y)/S(x,y) = R(x,y) Using wanted to scale the image by the wanted mean
+
+    return np.clip(newImg, 0, 255).astype(np.uint8)
 
 
 
-def contourSegmentation(img):
-    edged = edging(img)
-    contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
+def contourSegmentation(img): # finds edges and creates contours from them
+    edged = edgeDetection(img)
 
+    # Gather contours using cv2 function. ignore child contours keep the most externals and give a simple hierarchy.
+    contours, hierarchy = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE) 
+    out = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy() #checks if image is grayscale and converts it into BGR
 
-
-    # find the longest contour
-    high_length = max((cv2.arcLength(c, closed=True) for c in contours), default=0)
-    #print("Highest arc length:", high_length)
-
-    out = img.copy()
-    out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2)
+    out = cv2.drawContours(out, contours, -1, (0, 255, 255), 2) # draws contours onto the output image
     
     return out, contours
 
@@ -793,8 +809,8 @@ def main():
     claheTest = clahe.apply(claheTest)
 
 
-    edgy = edging(claheTest,50,255)
-    secondEdgy = edging(newImg)
+    edgy = edgeDetection(claheTest,50,255)
+    secondEdgy = edgeDetection(newImg)
 
 
 
@@ -873,8 +889,8 @@ The purpose of this is to find the alignment between two images."""
 def compareImageValueThresholdEdges(img1, img2):
     """Finding alignments between two images by comparing the edge of one image and the 
     binaray threshold of the other image."""
-    edges1 = edging(img1)
-    edges2 = edging(img2)
+    edges1 = edgeDetection(img1)
+    edges2 = edgeDetection(img2)
     thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
     thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
  

@@ -1,33 +1,20 @@
-import cv2
+import cv2 
 import numpy as np
-import tkinter as tk
-from tkinter import filedialog, ttk
-import os
-import givenRatingPrinter as grp
-import OurComputerVision as ocv
-
-########## Switchboard ##########
-# True = it runs, False = its skipped
-RUN_COMPUTER_VISION = True
-# RUN_ANOTHER_ONE = False
-
-if RUN_COMPUTER_VISION:
-    import OurComputerVision as ocv  # only loaded when the switch is on
-    
-"""
-if RUN_ANOTHER_ONE:
-    import OtherFileA as anotherOne
-"""
+import tkinter as tk                    # used for finding images / filepaths. this is not needed in the actual program
+from tkinter import filedialog, ttk     # the file dialouge system when choosing images
+import os                               # grabbing items from a file path
+import givenRatingPrinter as grp        # our own file, finds the given rating for a frame
+import OurComputerVision as ocv         # our own file, includes our functions used in the pipeline.
 
 
-imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
-def main_loop(runThroughAll = False):
-    results = []
+
+
+def main_loop(runThroughAll = False): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+    results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
     # Open tkinter window for one image or whole image folder to process:
-    image_paths = choose_input_menu()
-    #image_paths = get_user_images("Image folder","C:/Users/gulle/Desktop/testRig")
+    image_paths = choose_input_menu() 
     if not image_paths:
         print("No images selected or found.")
         return
@@ -41,13 +28,13 @@ def main_loop(runThroughAll = False):
 
         print("""
             ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-            │                               ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
+            │                            ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
 
         
         if not runThroughAll:
-            #grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
+            grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
             ocv.showImg(image,"Original:")
 
         results.append([file_path,pipeline(image, runThroughAll)])
@@ -68,9 +55,11 @@ def pipeline(image, runThroughAll):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
-    troubleshooting = False
-    areaThresh = 5000
-    wantedAvglight = 255/2
+
+    troubleshooting = False 
+    areaThresh = 5000           # value which is passed as the minimum area for calculating damage per area
+    wantedAvglight = 255/2      # wanted mean brightness for images
+
     # Below are the variables which we wish to figure out to output
     cat0Chance = float(0)
     cat1to3Chance = float(0)
@@ -78,21 +67,21 @@ def pipeline(image, runThroughAll):
     catPinholes = float(0)
     highestChanceCat = float(0)
     warnings = ""
-    
+    # Variables are set to float(0) to ensure they can hold float values later, also to show what they do for us.
 
+    # The below steps are explained in their corresponding function within the OurComputerViosion.py file.
     step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1,wantedAvglight)
     step3 = ocv.bilateral(step2)
-    #step4 = ocv.edging(step3)
-    step5, contours = ocv.contourSegmentation(step3)
-    step6 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
+    step4, contours = ocv.contourSegmentation(step3)
+    step5 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
     #Line fit was 15
 
     if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
         master = [None, None]
     step7, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
-    testfix = ocv.edging(orientatedImage)
+    testfix = ocv.edgeDetection(orientatedImage)
     step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
 
     if len(data) < 1:
@@ -137,9 +126,9 @@ def pipeline(image, runThroughAll):
     
     if not (runThroughAll):
         #ocv.showImg(step4,"Edge Detection")             
-        ocv.showImg(step5,"Contour Segmentation")
+        ocv.showImg(step4,"Contour Segmentation")
         #ocv.showImg(step3,"Bilateral cleanup")  
-        ocv.showImg(step6,"Filtered Contours") 
+        ocv.showImg(step5,"Filtered Contours") 
         ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
         ocv.showImg(step8,"Boxed Compare")
         #ocv.showImg(step9,"lines")
@@ -247,8 +236,7 @@ def pipeline(image, runThroughAll):
 
 
 
-
-
+imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
 
 def choose_input_menu():
@@ -259,8 +247,9 @@ def choose_input_menu():
     return get_user_images(choise)
 
 
-def ask_two_options(question,option1,option2):
+def ask_two_options(question,option1,option2): # only for human interface, to use while testing
     # opens a small window with a question and two buttons, and returns the text of the button that was pressed
+    
     choise = None
 
     # Tkinter window:
@@ -276,7 +265,7 @@ def ask_two_options(question,option1,option2):
         choise = option
         root.destroy()
 
-    # Question?
+    # display the question:
     label = ttk.Label(root, text=question)
     label.pack(pady=20)
 
