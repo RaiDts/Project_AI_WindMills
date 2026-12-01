@@ -8,7 +8,11 @@ def ratings(filePath,FolderPath):
     "Finding the correct file in the folder and getting the rating from the list"
     txt = filePath.split("/")[-1].split(".")[0]
     ListPath = os.path.join(FolderPath, "ratings.csv")
-
+    print(ListPath)
+    if not ListPath:
+        print("No path to rating found")
+        return
+    
     with open(ListPath, "r") as listFile:
         lines = listFile.readlines()
         for line in lines:

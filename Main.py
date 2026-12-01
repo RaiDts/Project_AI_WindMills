@@ -22,7 +22,7 @@ if RUN_ANOTHER_ONE:
 
 imageTypes = [".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp",]
 
-def main_loop(runThroughAll = True):
+def main_loop(runThroughAll = False):
     results = []
 
     # Open tkinter window for one image or whole image folder to process:
@@ -47,7 +47,7 @@ def main_loop(runThroughAll = True):
 
         
         if not runThroughAll:
-            grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
+            #grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
             ocv.showImg(image,"Original:")
 
         results.append([file_path,pipeline(image, runThroughAll)])
@@ -117,6 +117,7 @@ def pipeline(image, runThroughAll):
     dmgPerArea = diffSum/max(maxAreaofBBox,areaThresh) # ensures that low amounts of damage detections or dirt isnt passed becuase of a low area
     damageRatioRaw = dmgPerArea/(highestDamageSeen/highestDamageArea)
     damageprc = np.clip(damageRatioRaw,0.0,2.0)
+
     mainDiffAttempted = int(np.sum(mainDiffHistogram))
     diff6PlusCount = int(np.sum(mainDiffHistogram[6:]))
     diff6PlusRate = diff6PlusCount/max(mainDiffAttempted,1)
@@ -125,10 +126,9 @@ def pipeline(image, runThroughAll):
     highDiffScoreWeight = 40.0
     category4ScoreBias = -40.0
     highDiffScoreAdjustment = highDiffScoreWeight*np.clip(
-        (diff6PlusRate-diff6PlusRateThreshold)/diff6PlusRateScale,
-        -1.0,
-        1.0
-    )
+        (diff6PlusRate-diff6PlusRateThreshold)/diff6PlusRateScale,-1.0,1.0 )
+
+
     
     #print("total damage layer steps found: ",int(diffSum))
     #if damageprc < 1: cat = 3
@@ -137,7 +137,7 @@ def pipeline(image, runThroughAll):
     
     if not (runThroughAll):
         #ocv.showImg(step4,"Edge Detection")             
-        #ocv.showImg(step5,"Contour Segmentation")
+        ocv.showImg(step5,"Contour Segmentation")
         #ocv.showImg(step3,"Bilateral cleanup")  
         ocv.showImg(step6,"Filtered Contours") 
         ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
