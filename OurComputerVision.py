@@ -1013,6 +1013,8 @@ def boxCompare(edges1,img,contours2):
     The second is a Label which is the id of the connected components part.
     the third is the stats in which the location of the connected components is given in form of x,y,w,h,area.
     the last is the center of the connected components via X and Y (x,y)"""
+
+    #making a kernel to use of a tophat morphological operation to reduce noise and find the connected components more easily
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
     tophat = cv2.morphologyEx(edges1, cv2.MORPH_TOPHAT, kernel)
  
@@ -1020,7 +1022,8 @@ def boxCompare(edges1,img,contours2):
  
 
 
-    # The following code is used to check if any of the connected components overlap with each other. If they do, they are merged into a single bounding box.
+    # The following code is used to check if any of the connected components overlap with each other. 
+    # If they do, they are merged into a single bounding box.
     
     #confirmation if any of the connected components overlap with each other
     overlapConfirmation = False
@@ -1032,15 +1035,14 @@ def boxCompare(edges1,img,contours2):
         x,y,w,h,area = connected1[2][i]
  
         j=0
-        #if any of the connected components overlap with each other, they are merged into a single bounding box. 
-        # by searching through the overlapArr and checking if any of the connected components overlap with each other. 
-        # If they do, they are merged into a single bounding box.
+        #overlapArr only runs if the for loop has run atleast once.
         while j < len(overlapArr):
             ox,oy,ow,oh,oarea = overlapArr[j]
- 
+
+            #cheking if the previous and current connected components overlap with each other.
             if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y: 
 
-                #gives the new bounding box of the merged connected components
+                #makes a new  bounding box for the two overlapping connected components.
                 newX = min(x, ox)
                 newY = min(y, oy)
                 newW = max(x + w, ox + ow) - newX
@@ -1048,6 +1050,7 @@ def boxCompare(edges1,img,contours2):
 
 
                 x,y,w,h,area=newX,newY,newW,newH,area+oarea
+                #deletes the j'th element of the overlapArr list, which is the previous connected component that overlapped with the current one.
                 overlapArr.pop(j)
                 overlapConfirmation = True
                 overlapCount += 1
@@ -1057,13 +1060,15 @@ def boxCompare(edges1,img,contours2):
  
         overlapArr.append((x,y,w,h,area))
  
-    data=[]
+    data=[] # aray of the bounding boxes and area of the connected components
     out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
         if (boxHasContent(img,(x,y,w,h),contours2)):
+            # creates rectangles which represtents the given bounding boxes
             cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
-            if area < 1: area = 1 
-            data.append((x,y,w,h,area))
+            if area < 1: area = 1 #if a circumstance it would near 0 then it would be set to 1 to avoid any errors in the future.
+
+            data.append((x,y,w,h,area)) # appends the bounding box and area to the data array
     print("Overlap Confirmation:",overlapConfirmation)
     print("Overlap Count:",overlapCount)
 
@@ -1077,11 +1082,14 @@ def boxCompare(edges1,img,contours2):
         
         
 def boxHasContent(img, box,contours2):
-    """False if no contour lies inside the box, else True."""
+    """Returns false if no contour lies inside the box, else True."""
     x, y, w, h = box[:4]
     for c in contours2:
         cx, cy, cw, ch = cv2.boundingRect(c)
+        #find the center of the contour
         mx, my = cx + cw // 2, cy + ch // 2
+
+        #checks if the center of the contour is inside the box, if it is then it returns True
         if x <= mx < x + w and y <= my < y + h:
             return True
     return False
@@ -1090,12 +1098,16 @@ def boxHasContent(img, box,contours2):
 def datakey(data):
     bigArea = 0
     areaKey = 0
+    #runs through the data array to find the bounding box with the largest area
     for i in range(len(data)):
         x,y,w,h,area = data[i]
+
         if (area>bigArea):
+            #gives an indexkey to the bounding box with the largest area
             bigArea=area
             areaKey=i
-    if areaKey < len(data):
+    if areaKey < len(data): #makes sure that the areaKey is within the bounds of the data array
+        #takes the biggest bounding box and area and returns it
         x,y,w,h,area = data[areaKey]
     else:
         print("Issue while getting datakey, length of data is: ",len(data)) 
