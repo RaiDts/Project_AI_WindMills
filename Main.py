@@ -113,22 +113,24 @@ def pipeline(image, runThroughAll):
     damageRatioRaw = dmgPerArea/(highestDamageSeen/highestDamageArea)
     damageproprc = np.clip(damageRatioRaw,0.0,2.0) #damage in procent
 
-    # Below has calibrated with the use of AI
+    # The histogram counts valid side-to-side samples by rounded brightness difference.
+    # Use all sampled pairs as the denominator, before the main detector's [1, 5] filter.
     mainDiffAttempted = int(np.sum(mainDiffHistogram)) 
-    diff6PlusCount = int(np.sum(mainDiffHistogram[6:])) # 6 is the difference amount which differs the most between category 3 and 4
+    # Count samples with a difference of 6 or more; this signal separated categories 3 and 4 best in calibration.
+    diff6PlusCount = int(np.sum(mainDiffHistogram[6:]))
+    # Normalize the count so images with different numbers of contour samples are comparable.
     diff6PlusRate = diff6PlusCount/max(mainDiffAttempted,1)
+    # Rates at or below this reference do not add a positive category-4 adjustment.
     diff6PlusRateThreshold = 0.002
+    # A change of this size in the rate moves the adjustment across its full clipped range.
     diff6PlusRateScale = 0.005
+    # Maximum magnitude of the signal-based adjustment, in category-score points.
     highDiffScoreWeight = 40.0
+    # Calibration offset applied to the category-4 score independently of the layer signal.
     category4ScoreBias = -40.0
+    # Map the rate relative to the reference and scale into [-1, 1], then convert to score points.
     highDiffScoreAdjustment = highDiffScoreWeight*np.clip( (diff6PlusRate-diff6PlusRateThreshold) / diff6PlusRateScale,-1.0,1.0 )
-    # Above 
 
-    
-    #print("total damage layer steps found: ",int(diffSum))
-    #if damageproprc < 1: cat = 3
-    #else: cat = 4
-    #print("Calculated damage procent: ",damageproprc*100,"% ~ cat: ",cat)
     
     if not (runThroughAll):
                    
@@ -138,19 +140,30 @@ def pipeline(image, runThroughAll):
         ocv.showImg(step7,"Boxed Compare")
         ocv.showImg(step8, "Added detection")
 
+    # Category 0 starts at 100, then loses points for damage ratio and detected damage-box area.
+    # Both the damage component and final score are clamped to [0, 100].
     cat0Chance = np.clip(100-(maxAreaofBBox/50)-np.clip((damageproprc*100),0.0,100.0),0.0,100.0)
 
+    # Categories 1-3 are favored around a damage ratio of 0.5. Above it the score
+    # decreases as damage grows; below it, the score rises with damage from a low baseline.
+    # In both branches, area relative to highestDamageArea adjusts the score.
     if damageproprc > 0.5 :
         cat1to3Chance = 100-(damageproprc*100-50) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     else: 
         cat1to3Chance = damageproprc*200 - (1-(maxAreaofBBox/highestDamageArea))*100
 
+    # Keep this heuristic score within its nominal percentage-like range.
     cat1to3Chance = np.clip(cat1to3Chance,0.0,100.0)
 
+    # Category 4+ increases with damage beyond the 0.5 ratio crossover, caps its
+    # damage component at 100, and receives the same relative-area adjustment.
     cat4PlusChance = min((damageproprc*100)-50,100) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     
+    # Reduce the pinhole score as the broad-damage category scores rise, but retain
+    # at least half of its raw score; then clamp the result to [0, 100].
     pinholeScoreModifier = np.clip(1-(cat1to3Chance+cat4PlusChance)/200,0.5,1.0)
     catPinholes = np.clip(catPinholes*pinholeScoreModifier,0.0,100.0)
+    # Apply the high-difference evidence and calibrated offset, then clamp the final score.
     cat4PlusChance += highDiffScoreAdjustment + category4ScoreBias
     cat4PlusChance = np.clip(cat4PlusChance,0.0,100.0)
 
