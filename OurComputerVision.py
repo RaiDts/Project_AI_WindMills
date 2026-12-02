@@ -1018,23 +1018,35 @@ def boxCompare(edges1,img,contours2):
  
     connected1 = cv2.connectedComponentsWithStats(tophat, 8, cv2.CV_16U)
  
+
+
+    # The following code is used to check if any of the connected components overlap with each other. If they do, they are merged into a single bounding box.
+    
+    #confirmation if any of the connected components overlap with each other
     overlapConfirmation = False
     overlapCount =0
+    #amount of connected component runs there has been made
     overlapArr=[]
  
     for i in range(1, connected1[0]):
         x,y,w,h,area = connected1[2][i]
  
         j=0
+        #if any of the connected components overlap with each other, they are merged into a single bounding box. 
+        # by searching through the overlapArr and checking if any of the connected components overlap with each other. 
+        # If they do, they are merged into a single bounding box.
         while j < len(overlapArr):
             ox,oy,ow,oh,oarea = overlapArr[j]
  
-            if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y:
- 
+            if ox < x+w and ox + ow > x and oy < y+h and oy + oh > y: 
+
+                #gives the new bounding box of the merged connected components
                 newX = min(x, ox)
                 newY = min(y, oy)
                 newW = max(x + w, ox + ow) - newX
                 newH = max(y + h, oy + oh) - newY
+
+
                 x,y,w,h,area=newX,newY,newW,newH,area+oarea
                 overlapArr.pop(j)
                 overlapConfirmation = True
