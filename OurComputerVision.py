@@ -1,32 +1,34 @@
 import cv2 
-import sys
+#import sys
 import numpy as np
 from matplotlib import pyplot as plt
 from numpy.polynomial import Polynomial
 
-"USE FOR YOLO"
-"""Camera(Useless) → Greyscale pipeline(Useless) → Edge detection → Contour segmentation → ML
-feature analysis → Machine learning classification"""
-
-
 
 
 def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pad = 1, diffMinMax = [1,4], logDiffHistogram = False, returnDiffHistogram = False):
-
+    """
+    This function attempts to create lines through each contour, if a contour is larger than chunkSize then multiple lines are drawn in it.
+    for each line an orthogonal vector with sampleSize length is drawn, the area of the line and vector is the area which we sample.
+    it then compares each side to the other to detect differences in the mean brightness and with that scores differneces. (it is also given a limit to differences based on diffMinMax)
+    Differences in darker pixels provide more points.
+    the total amount of points is then tallied and used as the amount of damage on the image.
+    """
     width = brightnessLayers.shape[1]
     height = brightnessLayers.shape[0]
-    vis = brightnessLayers.copy()
+    out = brightnessLayers.copy()
     vecArray = create_vectors_from_contours(contours,chunkSize= chunkSize)
     # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
     meanArray = []
     diffArray = []
     centroids = []
 
+    # preparing zero arrays for later
     diffCounts = np.zeros(17, dtype=np.int64)
     brightnessBandCounts = np.zeros(4, dtype=np.int64)
     brightnessBandDiff5Counts = np.zeros(4, dtype=np.int64)
     brightnessBandAccepted = np.zeros(4, dtype=np.int64)
-    brightnessBandWeightedSums = np.zeros(4, dtype=np.float64)
+    #brightnessBandWeightedSums = np.zeros(4, dtype=np.float64)
 
     for i, vecInfo in enumerate(vecArray):
         normalized = vecInfo[0]
@@ -40,11 +42,10 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
             
         # rather than checking through the whole image, we'll just set the specific coordinated for where to grab a group
         # we have the placement, length and range, so lets make a group from that.
-        # first so the boundingRect understands teh vectors we need to put them into the same format as a contour:
+        # first so the boundingRect understands the vectors we need to put them into the same format as a contour:
         lineVector = np.floor(np.vstack([globalVectorStart, globalVectorEnd])).astype(np.int32).reshape(-1, 1, 2)
         simpleBBox = cv2.boundingRect(lineVector)
 
-        #simpleBBox = cv2.boundingRect([np.floor(globalVectorStart).astype(int),np.floor(globalVectorEnd).astype(int)]) # creates a simple bbox which only bounds the line itself
         # this bbox has lost info due to rounding, so let expand by 1 to make up for that
         # and we also expand by samplesize to make sure we include all pixels which could possibly be part of the groups
         x, y, w, h = simpleBBox
@@ -97,17 +98,17 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
 
         
         # we can now sort these values, we know that the top coat is very bright, and then the layers are generally dark with less change between them
-        # so we can take the square root to get the best spectrum and then 
+        # so we can take the square root to reduce the amount of color layers we can look at while letting the difference between dark layers still be present
         squaredA= np.sqrt(meanA)
         squaredB= np.sqrt(meanB)
         
-        diff = np.clip(np.round(abs(squaredA-squaredB)),0,16).astype(int)
+        diff = np.clip(np.round(abs(squaredA-squaredB)),0,16).astype(int) # the difference between each color layer
         diffCounts[int(diff)] += 1
-        meanRootBrightness = float(np.mean([squaredA, squaredB]))
-        brightnessBand = min(int(meanRootBrightness // 4), 3)
-        brightnessBandCounts[brightnessBand] += 1
-        if diff == 5:
-            brightnessBandDiff5Counts[brightnessBand] += 1
+        #meanRootBrightness = float(np.mean([squaredA, squaredB])) #
+        #brightnessBand = min(int(meanRootBrightness // 4), 3)
+        #brightnessBandCounts[brightnessBand] += 1
+        #if diff == 5:
+            #brightnessBandDiff5Counts[brightnessBand] += 1
         
         #print("Found layer diff for contour ",i,"-> ",diff)
 
@@ -119,8 +120,8 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         prioDiff = diff*(16-np.mean([squaredA,squaredB]))
         diffArray.append(prioDiff)
         centroids.append(centroid)
-        brightnessBandAccepted[brightnessBand] += 1
-        brightnessBandWeightedSums[brightnessBand] += prioDiff
+        #brightnessBandAccepted[brightnessBand] += 1
+        #brightnessBandWeightedSums[brightnessBand] += prioDiff
 
         # --------------------------------------------------- Below is Temp for Troubleshooting------------------------------------------
         pt_start = tuple(np.round(globalVectorStart).astype(int))
@@ -130,12 +131,12 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         pt_side_b = tuple(np.round(centroid - orthoVec * sampleSize).astype(int))
 
         # Tangent chunk line (green)
-        cv2.line(vis, pt_start, pt_end, (0, 255, 0), 1)
+        cv2.line(out, pt_start, pt_end, (0, 255, 0), 1)
         # Side A (+orthoVec) and Side B (-orthoVec) sample reach
-        cv2.line(vis, pt_center, pt_side_a, (0, 200, 255), 1)
-        cv2.line(vis, pt_center, pt_side_b, (255, 100, 0), 1)
+        cv2.line(out, pt_center, pt_side_a, (0, 200, 255), 1)
+        cv2.line(out, pt_center, pt_side_b, (255, 100, 0), 1)
         # Centroid marker
-        cv2.circle(vis, pt_center, 1, (0, 0, 255), -1)
+        cv2.circle(out, pt_center, 1, (0, 0, 255), -1)
 
         # --------------------------------------------------- Above is Temp for Troubleshooting------------------------------------------
 
@@ -161,20 +162,19 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         print("> histogram: ", histogram)
 
     if returnDiffHistogram:
-        return vis, diffArray, centroids, diffCounts
+        return out, diffArray, centroids, diffCounts
 
-    return vis, diffArray, centroids
+    return out, diffArray, centroids
 
 
 def create_vectors_from_contours(contours, chunkSize = 8):
-    if chunkSize == 0:
-        print("Somehow the create_vectors_from_contours was passed 0 as input, this results in an error")
+    if chunkSize < 3:
+        print("Somehow the create_vectors_from_contours was passed less than 3 as input, this results in an error")
         #allowing the function to run and throw the error.
 
     vectorArray = []
     for contour in contours:
-        flatCnt = contour.reshape(-1, 2).astype(np.float64) # flattening the array 
-        vecStart = flatCnt[0] # getting the x and y for the first point in the contour
+        flatCnt = contour.reshape(-1, 2).astype(np.float64) # flattening the array, making them more accessible outside of cv2 
 
     
         cntLen = len(flatCnt) # amount of points in this contour
@@ -224,6 +224,9 @@ def create_vectors_from_contours(contours, chunkSize = 8):
 
 
 def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, falloff = 1.5):
+    """
+    binds dark spots together with high color layer differences in an attempt to determine pinholes
+    """
     locations = np.array(locations)
     darkSpots = np.array(darkSpots)
     pinHoleArray = []
@@ -442,7 +445,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
 
 
     master = [masterCurve,masterLine]
-    # Visualize the Master Curve and Master Line across the image width:
+    # visualize the Master Curve and Master Line across the image width:
     out = image.copy() # create a copy of the image to draw on
     plot_x = np.arange(0, width, dtype=np.int32) # generate all x coordinates across image width
 
@@ -784,86 +787,6 @@ def showImg(img,Name="default",sizeX=800,sizeY=600):
 
 
 
-def main():
-    file = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000028_BV1.png"
-    file2 = r"/home/captiveraptor/Documents/reblade-data (1)/REBLADE_Rated_Images/REBLADE_Rated_Images/frame_000056.png"
-    img = cv2.imread(str(file))
-    imgFrame2 = cv2.imread(str(file2))
-    if img  is None:
-        raise FileNotFoundError(f"cv2 could not read: {file} or {file2}")
-    if imgFrame2 is None:
-        raise FileNotFoundError(f"cv2 could not read: {file} or {file2}")
-    print(img.shape)
-    print(imgFrame2.shape)
-
-    img2=img.copy()
-    img = trimSide(img2,sideLength=410)
-    imgFrame2 = trimSide(imgFrame2,sideLength=410)
-    testingImg(img,imgFrame2,"frame1","frame2")
-
-    #light removal vs clahe
-    newImg=lightRemoval(img)
-    claheTest = img.copy()
-    claheTest = cv2.cvtColor(claheTest, cv2.COLOR_BGR2GRAY)
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    claheTest = clahe.apply(claheTest)
-
-
-    edgy = edgeDetection(claheTest,50,255)
-    secondEdgy = edgeDetection(newImg)
-
-
-
-    gray = cv2.cvtColor(newImg, cv2.COLOR_BGR2GRAY)
-    #Testing histogram equalization to see if it helps
-    equ = cv2.equalizeHist(gray)
-    res = np.hstack((gray, equ))
-
-    edge =  cv2.threshold(equ, 130, 255, cv2.THRESH_BINARY_INV)[1]    
-    testingImg(claheTest,img,"CLAHE","Original")
-    showImg(res,'res.png')
-    testingImg(edge,claheTest,"Thresholded Histogram Equalization","Original")
-    testingImg(edgy,claheTest,"Edgy","Clahetest")
-    testingImg(secondEdgy,edgy,"Second Edgy","edgy")
-
-    img1Zoom,data = boxCompare(secondEdgy)
-    testingImg(img1Zoom,edgy,"Zoom","img")
-
-    trim1,trim2=compareImageValueThresholdEdges(newImg,claheTest)
-    testingImg(trim1,trim2,"TRIM 1!!!!!","TRIM 2")
-
-    plt.figure()
-    plt.hist(img.ravel(),256,[0,256])
-    plt.title("Histogram for original image")
-
-    plt.figure()
-    plt.hist(claheTest.ravel(),256,[0,256])
-    plt.title("Histogram for CLAHE image")
-
-    plt.figure()
-    plt.hist(newImg.ravel(),256,[0,256])
-    plt.title("Histogram for lightRemoval image")
-
-    plt.figure()
-    plt.hist(edge.ravel(),256,[0,256])
-    plt.title("Histogram for edge detection image")
-
-    plt.show()
-
-
-
-
-
-def overlay(img1, img2, alpha=0.5):
-    "Makes an overlay of 2 pictures which must be the same size"
-    if img1.ndim == 2:
-        img1 = cv2.cvtColor(img1, cv2.COLOR_GRAY2BGR)
-    if img2.ndim == 2:
-        img2 = cv2.cvtColor(img2, cv2.COLOR_GRAY2BGR)
-    if img1.shape != img2.shape:
-        img2 = cv2.resize(img2, (img1.shape[1], img1.shape[0]))
-    return cv2.addWeighted(img1, alpha, img2, 1 - alpha, 0)
-
 
 
 
@@ -874,132 +797,8 @@ def gausian(image, kernel = 5): # insert kernel size
     return cv2.GaussianBlur(image,kernel,0)
 
 
-def to_gray(img):
-    if img.ndim == 2:
-            return img
-    if img.shape[2] == 1:
-            return img[:, :, 0]
-    if img.shape[2] == 4:
-        return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
-    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
-"""This Class will be used to find comparisons between edges and thresholded images. 
-The purpose of this is to find the alignment between two images."""
-def compareImageValueThresholdEdges(img1, img2):
-    """Finding alignments between two images by comparing the edge of one image and the 
-    binaray threshold of the other image."""
-    edges1 = edgeDetection(img1)
-    edges2 = edgeDetection(img2)
-    thresh1 = cv2.threshold(img1, 100, 255, cv2.THRESH_BINARY)[1]
-    thresh2 = cv2.threshold(img2, 100, 255, cv2.THRESH_BINARY)[1]
- 
-    boxed,data,connected = boxCompare(edges1)
- 
-    x,y,w,h,area = datakey(data)
-    trim1=img1.copy()
-    trim2=img2.copy()
-    trim1 = trim1[y:y+h,x:x+w]
-    trim2 = trim2[y:y+h,x:x+w]
- 
-    showImg(trim1,"OG")
-    print(f'pixexl size is from:{x,y} to {x+w,y+h}')
- 
-    size=200
-    print(f'x length is: {x+w-x}')
-    print(f'y length is: {y+h-y}')
-    print(f'the size is: {size}')
-    if (x+w-x)<size and (y+h-y)<size:
-        print("THERE IS PROBABLY NO CATEGORY 3 OR 4 ON THIS PICTURE")
- 
-    else:
-        print("Probably CATEGORY 3 OR 4")
- 
- 
-    trim1 = to_gray(trim1)
-    trim2 = to_gray(trim2)
- 
-    __,trim1=cv2.threshold(trim1,100,150,cv2.THRESH_BINARY)
-    __,trim2=cv2.threshold(trim2,100,150,cv2.THRESH_BINARY)
- 
-    trim1 = cv2.morphologyEx(trim1, cv2.MORPH_OPEN,(7,7))
-    showImg(trim1,"Thresholded")
- 
-    cv2.cvtColor(trim1,cv2.COLOR_GRAY2BGR)
-    trim1, contours = contourSegmentation(trim1)
- 
-    thresh1=thresh1[y:y+h,x:x+w]
- 
-    return trim1,trim2
- 
- 
-def findLayerBounderies(cca,gray):
-    """needs data from CCA and an img so it can attempt to return a direct value this value will be and indication
-    of which class it think it is"""
-    filteredMask=np.zeros_like(gray)
-    number, labels, stats, _ = cca
-    sizes = np.sort(np.maximum(stats[1:, cv2.CC_STAT_WIDTH], stats[1:, cv2.CC_STAT_HEIGHT]))[::-1]
-    print(number, sizes[:20])
- 
-    for i in range(1,cca[0]):
-        x, y, w, h, area = cca[2][i]
- 
-        # Filtrér meget små områder
-        if area < 15:
-            continue
- 
-        # Beregn forholdet mellem længde og bredde
-        aspect_ratio = max(w, h) / max(1, min(w, h))
- 
-        # Behold primært aflange områder
-        if max(w, h) < 18 or aspect_ratio < 1:
-            continue
- 
-        filteredMask[cca[1] == i] = 255
-    
- 
-    return filteredMask
-
-
-
-def LayerBounderiesCatDetermin(data,cca,img):
-    gray=to_gray(img)
-    maskBound=findLayerBounderies(cca,gray)
-    lines=BounderiesCandidates(data,cca,maskBound)
-
-    out, contours = contourSegmentation(maskBound)
-
-
-    # placeholder rule: decide from the long structures that survived
-    longest = max((cv2.arcLength(c, False) for c in contours), default=0)
-    return lines,out,(3 if longest > 200 else 1)
-
-
-
-def BounderiesCandidates(data,cca,lines,minLengthRatio=0.):
-    out=lines.copy()
-    out=cv2.cvtColor(out,cv2.COLOR_GRAY2BGR)
-    number,label,stats,__=cca
-    x,y,w,h,area=datakey(data)
-    out=out[y:y+h,x:x+w]
-
-    inside = []
-    for i in range(1,number-1):
-        x1, y1, w1, h1, area1 = stats[i]
-        cx, cy = x1 + w1 // 2, y1 + h1 // 2
-        if area1 > 300 and x < cx < x + w and y < cy < y + h:
-            inside.append((int(cx), int(cy)))
-
-    inside.sort()
-    for p1, p2 in zip(inside, inside[1:]):
-        p1Local = (p1[0] - x, p1[1] - y)
-        p2Local = (p2[0] - x, p2[1] - y)
-        cv2.line(out, p1Local, p2Local, (0, 255, 255), 2)
-    
-    return out
-
-def matchPrevLayer():
-    pass
 
 
 
@@ -1125,7 +924,3 @@ def datakey(data):
 
 
 
-
-
-if __name__ == "__main__":
-    main()

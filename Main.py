@@ -80,8 +80,8 @@ def pipeline(image, runThroughAll):
         master = [None, None]
     step6, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
-    testfix = ocv.edgeDetection(orientatedImage)
-    step8,data,connected = ocv.boxCompare(testfix,step6,contours2)
+    orientatedEdges = ocv.edgeDetection(orientatedImage)
+    step7,data,connected = ocv.boxCompare(orientatedEdges,step6,contours2)
 
     if len(data) < 1:
         maxAreaofBBox = 1
@@ -91,8 +91,8 @@ def pipeline(image, runThroughAll):
     
 
 
-    step10, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step6, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step6, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
+    step8, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step6, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    step9, pinDiffArray, pinCentroids = ocv.detect_layers(step6, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     diffSum = np.sum(diffArray).astype(float)
     if (diffSum < 10000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
@@ -107,62 +107,47 @@ def pipeline(image, runThroughAll):
 
     
     highestDamageSeen = 11583.0 # calibrated to seperate cat 3 and 4
+    # The above value was determined by humans but was later calibrated with the help of AI to get the best possible results. 
     highestDamageArea = 28991 # for a cat 3
     dmgPerArea = diffSum/max(maxAreaofBBox,areaThresh) # ensures that low amounts of damage detections or dirt isnt passed becuase of a low area
     damageRatioRaw = dmgPerArea/(highestDamageSeen/highestDamageArea)
-    damageprc = np.clip(damageRatioRaw,0.0,2.0)
+    damageproprc = np.clip(damageRatioRaw,0.0,2.0) #damage in procent
 
-    mainDiffAttempted = int(np.sum(mainDiffHistogram))
-    diff6PlusCount = int(np.sum(mainDiffHistogram[6:]))
+    # Below has calibrated with the use of AI
+    mainDiffAttempted = int(np.sum(mainDiffHistogram)) 
+    diff6PlusCount = int(np.sum(mainDiffHistogram[6:])) # 6 is the difference amount which differs the most between category 3 and 4
     diff6PlusRate = diff6PlusCount/max(mainDiffAttempted,1)
     diff6PlusRateThreshold = 0.002
     diff6PlusRateScale = 0.005
     highDiffScoreWeight = 40.0
     category4ScoreBias = -40.0
-    highDiffScoreAdjustment = highDiffScoreWeight*np.clip(
-        (diff6PlusRate-diff6PlusRateThreshold)/diff6PlusRateScale,-1.0,1.0 )
-
+    highDiffScoreAdjustment = highDiffScoreWeight*np.clip( (diff6PlusRate-diff6PlusRateThreshold) / diff6PlusRateScale,-1.0,1.0 )
+    # Above 
 
     
     #print("total damage layer steps found: ",int(diffSum))
-    #if damageprc < 1: cat = 3
+    #if damageproprc < 1: cat = 3
     #else: cat = 4
-    #print("Calculated damage procent: ",damageprc*100,"% ~ cat: ",cat)
+    #print("Calculated damage procent: ",damageproprc*100,"% ~ cat: ",cat)
     
     if not (runThroughAll):
-        #ocv.showImg(step4,"Edge Detection")             
+                   
         ocv.showImg(step4,"Contour Segmentation")
-        #ocv.showImg(step3,"Bilateral cleanup")  
         ocv.showImg(step5,"Filtered Contours") 
-        ocv.showImg(step6,10, "brightnessLeveled")
-        ocv.showImg(step8,"Boxed Compare")
-        #ocv.showImg(step9,"lines")
+        ocv.showImg(step6, "brightnessLeveled")
+        ocv.showImg(step7,"Boxed Compare")
+        ocv.showImg(step8, "Added detection")
 
-        ocv.showImg(step10, "Added detection")
-    """gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
-    equ = cv2.equalizeHist(gray)
-    res = np.hstack((gray, equ))
+    cat0Chance = np.clip(100-(maxAreaofBBox/50)-np.clip((damageproprc*100),0.0,100.0),0.0,100.0)
 
-    edge =  cv2.threshold(equ, 130, 255, cv2.THRESH_BINARY_INV)[1]    
-
-    gray = cv2.cvtColor(step2, cv2.COLOR_BGR2GRAY)
-    comp = ocv.CompareImageThresholdEdges(step2,edge)
-    img1Zoom,img2Zoom = comp.compareImageValueThresholdEdges()
-    ocv.showImg(img1Zoom,"Zoom1 Thresholded Gray and Rect")
-    ocv.showImg(img2Zoom,"Zoom2")"""
-
-
-
-    cat0Chance = np.clip(100-(maxAreaofBBox/50)-np.clip((damageprc*100),0.0,100.0),0.0,100.0)
-
-    if damageprc > 0.5 :
-        cat1to3Chance = 100-(damageprc*100-50) - (1-(maxAreaofBBox/highestDamageArea))*100/2
+    if damageproprc > 0.5 :
+        cat1to3Chance = 100-(damageproprc*100-50) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     else: 
-        cat1to3Chance = damageprc*200 - (1-(maxAreaofBBox/highestDamageArea))*100
+        cat1to3Chance = damageproprc*200 - (1-(maxAreaofBBox/highestDamageArea))*100
 
     cat1to3Chance = np.clip(cat1to3Chance,0.0,100.0)
 
-    cat4PlusChance = min((damageprc*100)-50,100) - (1-(maxAreaofBBox/highestDamageArea))*100/2
+    cat4PlusChance = min((damageproprc*100)-50,100) - (1-(maxAreaofBBox/highestDamageArea))*100/2
     
     pinholeScoreModifier = np.clip(1-(cat1to3Chance+cat4PlusChance)/200,0.5,1.0)
     catPinholes = np.clip(catPinholes*pinholeScoreModifier,0.0,100.0)
