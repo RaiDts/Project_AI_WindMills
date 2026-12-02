@@ -34,7 +34,7 @@ def main_loop(runThroughAll = False): # if True, the pipeline runs through all i
 
         
         if not runThroughAll:
-            grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
+            #grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
             ocv.showImg(image,"Original:")
 
         results.append([file_path,pipeline(image, runThroughAll)])
@@ -75,14 +75,13 @@ def pipeline(image, runThroughAll):
     step3 = ocv.bilateral(step2)
     step4, contours = ocv.contourSegmentation(step3)
     step5 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
-    #Line fit was 15
 
     if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
         master = [None, None]
-    step7, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
+    step6, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
 
     testfix = ocv.edgeDetection(orientatedImage)
-    step8,data,connected = ocv.boxCompare(testfix,step7,contours2)
+    step8,data,connected = ocv.boxCompare(testfix,step6,contours2)
 
     if len(data) < 1:
         maxAreaofBBox = 1
@@ -92,15 +91,21 @@ def pipeline(image, runThroughAll):
     
 
 
-    step10, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step7, contours2, diffMinMax = [1,5], logDiffHistogram = False, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step7, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
-
-    # using darkArray to compare the positions of contours with dark spots
-    rawPinholeChance = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
-    catPinholes = rawPinholeChance
-    
+    step10, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step6, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    step11, pinDiffArray, pinCentroids = ocv.detect_layers(step6, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     diffSum = np.sum(diffArray).astype(float)
+    if (diffSum < 10000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
+        # using darkArray to compare the positions of contours with dark spots
+        rawPinholeChance = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
+        catPinholes = rawPinholeChance
+    else:
+        rawPinholeChance = 5
+        catPinholes = 5
+
+    
+
+    
     highestDamageSeen = 11583.0 # calibrated to seperate cat 3 and 4
     highestDamageArea = 28991 # for a cat 3
     dmgPerArea = diffSum/max(maxAreaofBBox,areaThresh) # ensures that low amounts of damage detections or dirt isnt passed becuase of a low area
@@ -129,7 +134,7 @@ def pipeline(image, runThroughAll):
         ocv.showImg(step4,"Contour Segmentation")
         #ocv.showImg(step3,"Bilateral cleanup")  
         ocv.showImg(step5,"Filtered Contours") 
-        ocv.showImg(ocv.gausian(step7,10), "brightnessLeveled")
+        ocv.showImg(step6,10, "brightnessLeveled")
         ocv.showImg(step8,"Boxed Compare")
         #ocv.showImg(step9,"lines")
 

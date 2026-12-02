@@ -385,23 +385,19 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     prcCntArr = gather_important_contour_info(contours, height, jaggedError)
     # ^ prcCntArr = Proccessed Contour Array ^
     if not prcCntArr:
-        if preventRecursion:
-            return image.copy(), contours, False, [None,None], image.copy()
+        if preventRecursion:# if we've already run this twice then don't run it again
+            return image.copy(), contours, False, [None,None], image.copy() 
         else:
-            #print("Searching for lower edge...")
+            # Flip the image and contours, then run the advanced contour function again to try and detect a top edge in the flipped image
             flipped = flip_all_contours(contours, height)
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
-            if detection:
-                #print("Found edge")
-                pass
-            else:
+            if not detection: #if a top edge wasn't detected then print:
                 print("No edge found - don't use advanced contour result.") 
             return output, contoursLeft, detection, master, orientated
 
         
     # Sort candidates by their horizontal position (X position)
     prcCntArr.sort(key=lambda item: item[3][0])
-    #print("contours left: ",len(prcCntArr))
 
     filteredPrcCnt = pass_only_higher_contours(prcCntArr)
     # next we filter based on how close each contour is to each other, but we need to sort it again
@@ -409,9 +405,9 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     filteredPrcCnt = Check_contour_bbox_gaps(filteredPrcCnt, removeOutliers,width)
     # and lets remove any contours that are wrong after the trim:
     correctSize = []
-    for i in range(len(filteredPrcCnt)):
-        x, y, w, h = filteredPrcCnt[i][3]
-        if w > h*1.2:
+    for i in range(len(filteredPrcCnt)): 
+        x, y, w, h = filteredPrcCnt[i][3] # this grabs the bbox(Bounding box) values for each item
+        if w > h*1.2: # ensures that generally contours are wider than high but allows them to be 20% higher than they are wide
             correctSize.append(filteredPrcCnt[i])
 
     filteredPrcCnt = correctSize
@@ -434,7 +430,6 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
             flipped = flip_all_contours(contours, height) # flips all contours vertically
             output, contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
             if detection:
-                #print("Found edge")
                 pass
             else:
                 print("No edge found - don't use advanced contour result.") 
@@ -564,6 +559,10 @@ def gather_important_contour_info(contours, height, jaggedError, widthScalar = 1
 
 
 def pass_only_higher_contours(prcCntArr):
+    """
+    removes contours below other contours
+    """
+
     claimedX = set() # tracks X coordinates already claimed by higher contours, set() allows for only unique values, no duplicates.
     # Enforce single Y per X and remove lower stacked contours
     filtered_prcCnt = [] # array to hold clean non-overlapping top contours
@@ -581,12 +580,13 @@ def pass_only_higher_contours(prcCntArr):
             if overlapX > 0 and cy < ey:
                 AboveExisting = True
                 break
-            
+
+        # Then if the current contour was higher than all previously checked contours:
         if AboveExisting:
             # Trim claimed X points from lower contours already in filtered_prcCnt
             currentXpoints = spanXset(pointsX) #spans the whole contour, and allows only unique x values
             updated_existing = []
-            for existing in filtered_prcCnt:
+            for existing in filtered_prcCnt: #checks all existing contours one after another, to check if they share x 
                 epointsX = existing[4]
                 epointsY = existing[5]
                 keepMask = ~np.isin(epointsX, list(currentXpoints)) # checks if existingPointsX are in the current contour
@@ -608,13 +608,13 @@ def pass_only_higher_contours(prcCntArr):
             trimPX = pointsX[keepMask]
             trimPY = pointsY[keepMask]
 
-            if len(trimPX) >= 3:
+            if len(trimPX) >= 3: # we need at least 3 points in each contour
                 trimCurrent = list(current)
-                trimCurrent[4] = trimPX
-                trimCurrent[5] = trimPY
+                trimCurrent[4] = trimPX #setting current X to the new trimmed x points
+                trimCurrent[5] = trimPY #setting current y to the new trimmed y points
                 trimCurrent[3] = trim_bbox(trimPX, trimPY, bbox) # re-adjusting bbox for the new trimmed contour
                 filtered_prcCnt.append(trimCurrent)
-                claimedX.update(spanXset(trimPX))
+                claimedX.update(spanXset(trimPX)) # updating claimedX with the new x values
 
     return filtered_prcCnt
 
