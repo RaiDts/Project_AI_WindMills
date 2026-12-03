@@ -28,3 +28,5 @@ def ratings(filePath,FolderPath):
     print(f"Ratings of {txt}:")
     for i, ratings in enumerate(ratings):
         print(f"Blade {txt}: {ratings}")
+
+    return ratings 

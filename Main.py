@@ -10,7 +10,7 @@ import OurComputerVision as ocv         # our own file, includes our functions u
 
 
 
-def main_loop(runThroughAll = False): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+def main_loop(runThroughAll = True): # if True, the pipeline runs through all images in a folder without showing images or stopping.
     results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
     # Open tkinter window for one image or whole image folder to process:
@@ -32,12 +32,12 @@ def main_loop(runThroughAll = False): # if True, the pipeline runs through all i
             ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
         """)
 
-        
+
+        ratings = grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
         if not runThroughAll:
-            #grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
             ocv.showImg(image,"Original:")
 
-        results.append([file_path,pipeline(image, runThroughAll)])
+        results.append([file_path,pipeline(image, runThroughAll, rating=ratings, filepath=file_path)]) 
         if not runThroughAll:
             cv2.waitKey(0)
             cv2.destroyAllWindows()
@@ -51,7 +51,7 @@ def main_loop(runThroughAll = False): # if True, the pipeline runs through all i
 
 
 
-def pipeline(image, runThroughAll):
+def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlacement=True):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
@@ -208,6 +208,37 @@ def pipeline(image, runThroughAll):
     catChanceArray.append(cat1to3Chance)
     catChanceArray.append(cat4PlusChance)
     catChanceArray.append(catPinholes)
+
+
+
+    if rating is not None and filepath is not None and makePathfolderPlacement:
+        #Creating a folder for images to be placed in for storing files.
+        folder=os.path.dirname(filepath)
+        folder=os.path.dirname(folder)
+        newFolderName = os.path.join(folder, "OurProcessedImages")
+        try:
+            os.makedirs(newFolderName, exist_ok=True)
+        except OSError:
+             print ('Error: Creating directory of ProcessedImages')
+        steps = [step1, step2, step3, step4, step5, step6, step7, step8]
+        stepNames = ["Trimmed Side", "Light Removed", "Bilateral Filtered", "Contour Segmentation", "Filtered Contours", "Brightness Leveled", "Boxed Compare", "Added Detection"]
+
+        for i in range(len(stepNames)):
+            stepName = stepNames[i]
+            image = steps[i]
+
+            stepFolder = os.path.join(newFolderName, stepName)
+            os.makedirs(stepFolder, exist_ok=True)
+
+            savePath = os.path.join(stepFolder, os.path.basename(filepath))
+            cv2.imwrite(savePath, image)
+        print(f"Processed images saved in: {newFolderName}")
+            
+
+        
+        
+
+
     return highestChanceCat, catChanceArray, warnings
 
 
