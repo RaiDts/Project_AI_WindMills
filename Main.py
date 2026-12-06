@@ -5,14 +5,16 @@ from tkinter import filedialog, ttk     # the file dialouge system when choosing
 import os                               # grabbing items from a file path
 import givenRatingPrinter as grp        # our own file, finds the given rating for a frame
 import OurComputerVision as ocv         # our own file, includes our functions used in the pipeline.
+import time                             # Makes it possible to get run times and other time measurements.
 
 
 
 
-
-def main_loop(runThroughAll = True): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the pipeline runs through all images in a folder without showing images or stopping.
     results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
+    # Limiter is used to limit the amount of runs while testing.
+    
     # Open tkinter window for one image or whole image folder to process:
     image_paths = choose_input_menu() 
     if not image_paths:
@@ -20,7 +22,20 @@ def main_loop(runThroughAll = True): # if True, the pipeline runs through all im
         return
 
     # Loop through all the images and process them one by one
+    if timing:
+        startTime = time.time()
+        timeArray = []
+        print(startTime)
+    counter = 0
     for file_path in image_paths:
+        if counter < limiter and limiter > 0: #breaks the loop at the specified amounnt of runs
+            counter += 1
+        elif counter >= limiter:
+            break
+
+
+        if timing:
+            loopStart = time.time()
         image = cv2.imread(file_path)   
         if image is None:
             print(f"Issue loading {os.path.basename(file_path)}, skipping.")
@@ -41,17 +56,27 @@ def main_loop(runThroughAll = True): # if True, the pipeline runs through all im
         if not runThroughAll:
             cv2.waitKey(0)
             cv2.destroyAllWindows()
+        if timing:
+            loopTime = time.time()-loopStart
+            timeArray.append(loopTime)
+            print("Time spent: ",loopTime)
 
     print("Printing all results: ")
     for result in results:
         print("img: ",result[0],", Cat: ",result[1][0][1])
 
+    if timing:
+        timeArray = np.array(timeArray)
+        print("Total time spent processing: ",np.sum(timeArray)," from start: ",time.time()-startTime, " mean: ",np.mean(timeArray))
+        print("min time: ", min(timeArray), " max: ",max(timeArray))
 
 
 
 
 
-def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlacement=True):
+
+
+def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlacement=False):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
