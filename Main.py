@@ -27,12 +27,14 @@ def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the
         timeArray = []
         print(startTime)
     counter = 0
+
+
     for file_path in image_paths:
-        if counter < limiter and limiter > 0: #breaks the loop at the specified amounnt of runs
+
+        if counter < limiter and limiter > 0: #breaks the loop at the specified amount of runs
             counter += 1
         elif counter >= limiter:
             break
-
 
         if timing:
             loopStart = time.time()
@@ -41,25 +43,17 @@ def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the
             print(f"Issue loading {os.path.basename(file_path)}, skipping.")
             continue
 
-        print("""
-            ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-            │                            ─═•⊰⊹  """,(f"Image ({os.path.basename(file_path)}) loaded..."),"""  ⊹⊱•═─                            │
-            ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
-        """)
+
+        results.append([file_path,pipeline(image, runThroughAll)]) 
 
 
-        ratings = grp.ratings(file_path, os.path.dirname(file_path))  # Print ratings for the current image
-        if not runThroughAll:
-            ocv.showImg(image,"Original:")
-
-        results.append([file_path,pipeline(image, runThroughAll, rating=ratings, filepath=file_path)]) 
-        if not runThroughAll:
-            cv2.waitKey(0)
-            cv2.destroyAllWindows()
         if timing:
             loopTime = time.time()-loopStart
             timeArray.append(loopTime)
             print("Time spent: ",loopTime)
+
+
+
 
     print("Printing all results: ")
     for result in results:
@@ -76,30 +70,19 @@ def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the
 
 
 
-def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlacement=False):
+def pipeline(image, runThroughAll):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
 
-    troubleshooting = False 
     areaThresh = 5000           # value which is passed as the minimum area for calculating damage per area
-    wantedAvglight = 255/2      # wanted mean brightness for images
-
-    # Below are the variables which we wish to figure out to output
-    cat0Chance = float(0)
-    cat1to3Chance = float(0)
-    cat4PlusChance = float(0)
-    catPinholes = float(0)
-    highestChanceCat = float(0)
-    warnings = ""
-    # Variables are set to float(0) to ensure they can hold float values later, also to show what they do for us.
+    wantedAvglight = 128        # wanted mean brightness for images
 
     # The below steps are explained in their corresponding function within the OurComputerViosion.py file.
     step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1,wantedAvglight)
-    step3 = ocv.bilateral(step2)
-    step4, contours = ocv.contourSegmentation(step3)
-    step5 , contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False, troubleshooting= troubleshooting)
+    contours = ocv.contourSegmentation(step2)
+    contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step2,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False)
 
     if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
         master = [None, None]
@@ -157,13 +140,8 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     highDiffScoreAdjustment = highDiffScoreWeight*np.clip( (diff6PlusRate-diff6PlusRateThreshold) / diff6PlusRateScale,-1.0,1.0 )
 
     
-    if not (runThroughAll):
-                   
-        ocv.showImg(step4,"Contour Segmentation")
-        ocv.showImg(step5,"Filtered Contours") 
-        ocv.showImg(step6, "brightnessLeveled")
-        ocv.showImg(step7,"Boxed Compare")
-        ocv.showImg(step8, "Added detection")
+
+     
 
     # Category 0 starts at 100, then loses points for damage ratio and detected damage-box area.
     # Both the damage component and final score are clamped to [0, 100].
@@ -233,36 +211,6 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     catChanceArray.append(cat1to3Chance)
     catChanceArray.append(cat4PlusChance)
     catChanceArray.append(catPinholes)
-
-
-
-    if rating is not None and filepath is not None and makePathfolderPlacement:
-        #Creating a folder for images to be placed in for storing files.
-        folder=os.path.dirname(filepath)
-        folder=os.path.dirname(folder)
-        newFolderName = os.path.join(folder, "OurProcessedImages")
-        try:
-            os.makedirs(newFolderName, exist_ok=True) #try to make the folder, if it already exists, it will not throw an error
-        except OSError:
-             print ('Error: Creating directory of ProcessedImages')
-        steps = [step1, step2, step3, step4, step5, step6, step7, step8]
-        #the names of the individual steps as a list of folder names
-        stepNames = ["Trimmed Side", "Light Removed", "Bilateral Filtered", "Contour Segmentation", "Filtered Contours", "Brightness Leveled", "Boxed Compare", "Added Detection"]
-
-        for i in range(len(stepNames)):
-            stepName = stepNames[i]
-            image = steps[i]
-
-            stepFolder = os.path.join(newFolderName, stepName) #combines the new folder name with the step name to create a path for the step folder
-            os.makedirs(stepFolder, exist_ok=True)#makes the step folder, if it already exists, it will not throw an error
-
-            savePath = os.path.join(stepFolder, os.path.basename(filepath))#combines the step folder path with the file name to create a save path
-            cv2.imwrite(savePath, image)#saves the image to the save path
-        print(f"Processed images saved in: {newFolderName}")
-            
-
-        
-        
 
 
     return highestChanceCat, catChanceArray, warnings
