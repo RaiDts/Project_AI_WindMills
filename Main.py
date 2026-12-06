@@ -217,21 +217,22 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
         folder=os.path.dirname(folder)
         newFolderName = os.path.join(folder, "OurProcessedImages")
         try:
-            os.makedirs(newFolderName, exist_ok=True)
+            os.makedirs(newFolderName, exist_ok=True) #try to make the folder, if it already exists, it will not throw an error
         except OSError:
              print ('Error: Creating directory of ProcessedImages')
         steps = [step1, step2, step3, step4, step5, step6, step7, step8]
+        #the names of the individual steps as a list of folder names
         stepNames = ["Trimmed Side", "Light Removed", "Bilateral Filtered", "Contour Segmentation", "Filtered Contours", "Brightness Leveled", "Boxed Compare", "Added Detection"]
 
         for i in range(len(stepNames)):
             stepName = stepNames[i]
             image = steps[i]
 
-            stepFolder = os.path.join(newFolderName, stepName)
-            os.makedirs(stepFolder, exist_ok=True)
+            stepFolder = os.path.join(newFolderName, stepName) #combines the new folder name with the step name to create a path for the step folder
+            os.makedirs(stepFolder, exist_ok=True)#makes the step folder, if it already exists, it will not throw an error
 
-            savePath = os.path.join(stepFolder, os.path.basename(filepath))
-            cv2.imwrite(savePath, image)
+            savePath = os.path.join(stepFolder, os.path.basename(filepath))#combines the step folder path with the file name to create a save path
+            cv2.imwrite(savePath, image)#saves the image to the save path
         print(f"Processed images saved in: {newFolderName}")
             
 
