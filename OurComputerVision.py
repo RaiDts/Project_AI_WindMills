@@ -16,7 +16,6 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     """
     width = brightnessLayers.shape[1]
     height = brightnessLayers.shape[0]
-    out = brightnessLayers.copy()
     vecArray = create_vectors_from_contours(contours,chunkSize= chunkSize)
     # now that we have the vectors for each contour, we can start by going over them one by one and making pixel groups to compare
     meanArray = []
@@ -126,15 +125,15 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
 
     if returnDiffHistogram:
-        return out, diffArray, centroids, diffCounts
+        return diffArray, centroids, diffCounts
 
-    return out, diffArray, centroids
+    return diffArray, centroids
 
 
 def create_vectors_from_contours(contours, chunkSize = 8):
     if chunkSize < 3:
-        print("Somehow the create_vectors_from_contours was passed less than 3 as input, this results in an error")
-        #allowing the function to run and throw the error.
+        print("Somehow the create_vectors_from_contours was passed less than 3 as input, this results in bad outputs")
+        #allowing the function to run.
 
     vectorArray = []
     for contour in contours:

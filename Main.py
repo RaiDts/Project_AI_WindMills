@@ -16,7 +16,11 @@ def main_loop(runThroughAll = True, timing = True, limiter = 50): # if True, the
     # Limiter is used to limit the amount of runs while testing.
     
     # Open tkinter window for one image or whole image folder to process:
-    image_paths = choose_input_menu() 
+    if runThroughAll:
+        image_paths = get_user_images("Image folder","C:/Users/gulle/Downloads/File downloads/REBLADE_Rated_Images")
+    else:
+        image_paths = choose_input_menu() 
+
     if not image_paths:
         print("No images selected or found.")
         return
@@ -100,8 +104,8 @@ def pipeline(image):
     
 
 
-    step8, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step3, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    step9, pinDiffArray, pinCentroids = ocv.detect_layers(step3, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
+    diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step3, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    pinDiffArray, pinCentroids = ocv.detect_layers(step3, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     diffSum = np.sum(diffArray).astype(float)
     if (diffSum < 100000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
@@ -420,7 +424,12 @@ def get_user_images(choise,auto = False):
 
 
 
-main_loop()
+#------ Change Below -------
+main_loop(limiter=280)
+#------ Change Above -------
+#------ Previously Below -------
+# main_loop()
+#-------- Previously Above --------------
 
 
 
