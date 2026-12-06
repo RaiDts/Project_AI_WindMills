@@ -10,7 +10,7 @@ import time                             # Makes it possible to get run times and
 
 
 
-def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+def main_loop(runThroughAll = True, timing = True, limiter = 25): # if True, the pipeline runs through all images in a folder without showing images or stopping.
     results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
     # Limiter is used to limit the amount of runs while testing.
@@ -120,7 +120,7 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     step9, pinDiffArray, pinCentroids = ocv.detect_layers(step6, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     diffSum = np.sum(diffArray).astype(float)
-    if (diffSum < 10000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
+    if (diffSum < 100000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
         # using darkArray to compare the positions of contours with dark spots
         rawPinholeChance = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
         catPinholes = rawPinholeChance
