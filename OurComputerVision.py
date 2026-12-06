@@ -693,7 +693,10 @@ def contourSegmentation(img): # finds edges and creates contours from them
 
    
 
-    
+def bilateral(image):
+    bilateral = cv2.bilateralFilter(image,7,30,20)
+    # Bilateral works like a gaussion but also weights higher if colors are similar
+    return bilateral   
     
 
 

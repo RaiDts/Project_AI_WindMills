@@ -81,8 +81,9 @@ def pipeline(image, runThroughAll):
     # The below steps are explained in their corresponding function within the OurComputerViosion.py file.
     step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1,wantedAvglight)
-    contours = ocv.contourSegmentation(step2)
-    contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step2,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False)
+    step3 = ocv.bilateral(step2)
+    contours = ocv.contourSegmentation(step3)
+    contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False)
 
     if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
         master = [None, None]
