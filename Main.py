@@ -10,7 +10,7 @@ import time                             # Makes it possible to get run times and
 
 
 
-def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+def main_loop(runThroughAll = True, timing = True, limiter = 50): # if True, the pipeline runs through all images in a folder without showing images or stopping.
     results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
     # Limiter is used to limit the amount of runs while testing.
@@ -44,7 +44,7 @@ def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the
             continue
 
 
-        results.append([file_path,pipeline(image, runThroughAll)]) 
+        results.append([file_path,pipeline(image)]) 
 
 
         if timing:
@@ -70,7 +70,7 @@ def main_loop(runThroughAll = True, timing = True, limiter = 10): # if True, the
 
 
 
-def pipeline(image, runThroughAll):
+def pipeline(image):
     """
     The purpose of this function is to run all the pipeline functions and act as the main bridge.
     """
@@ -81,16 +81,16 @@ def pipeline(image, runThroughAll):
     # The below steps are explained in their corresponding function within the OurComputerViosion.py file.
     step1 = ocv.trimSide(image,100)
     step2 = ocv.lightRemoval(step1,wantedAvglight)
-    step3 = ocv.bilateral(step2)
-    contours = ocv.contourSegmentation(step3)
-    contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step3,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False)
+
+    contours = ocv.contourSegmentation(step2)
+    contours2, trustCntRemoval, master, orientatedImage = ocv.advanced_contour_Removal(step2,contours, jaggedError= 8, MCAllowedOffset= 15, MCmaxlinefit= 19, preventRecursion= False)
 
     if not trustCntRemoval: # in case the outer edge of the blade wasn't detected
-        master = [None, None]
-    step6, darkSpotArray = ocv.detect_brightness_layers(orientatedImage, master[0], trustCntRemoval, binSize = 5)
+        master = None
+    step3, darkSpotArray = ocv.remove_background(orientatedImage, master)
 
     orientatedEdges = ocv.edgeDetection(orientatedImage)
-    step7,data,connected = ocv.boxCompare(orientatedEdges,step6,contours2)
+    data= ocv.boxCompare(orientatedEdges,step3,contours2)
 
     if len(data) < 1:
         maxAreaofBBox = 1
@@ -100,11 +100,11 @@ def pipeline(image, runThroughAll):
     
 
 
-    step8, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step6, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
-    step9, pinDiffArray, pinCentroids = ocv.detect_layers(step6, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
+    step8, diffArray, centroids, mainDiffHistogram = ocv.detect_layers(step3, contours2, diffMinMax = [1,5], logDiffHistogram = True, returnDiffHistogram = True) #damage beyond pinholes, focus on major damage and differentiate between 3 and 4
+    step9, pinDiffArray, pinCentroids = ocv.detect_layers(step3, contours2, chunkSize = 4, sampleSize = 4, pad = 1, diffMinMax = [4,10], logDiffHistogram = False)
 
     diffSum = np.sum(diffArray).astype(float)
-    if (diffSum < 10000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
+    if (diffSum < 100000): # in some cases if background is detected as damage, to prevent endless stalling we'll skip it instead.
         # using darkArray to compare the positions of contours with dark spots
         rawPinholeChance = ocv.pinhole_detector(pinCentroids,darkSpotArray)*100
         catPinholes = rawPinholeChance
@@ -177,6 +177,10 @@ def pipeline(image, runThroughAll):
     idx = len(sortedArr)-1
     if sortedArr[idx]-sortedArr[idx-1] < 10:
         warnings.append("Detection is unsure, manual categorization might be nessecary")
+    if not trustCntRemoval:
+        warnings.append("Couldn't detect edge of blade. Results are less accurate.")
+
+
     
     
     if cat0Chance == sortedArr[idx]: 
@@ -187,6 +191,12 @@ def pipeline(image, runThroughAll):
         highestChanceCat = [4,"4 or above",sortedArr[idx]]
     elif catPinholes == sortedArr[idx]: 
         highestChanceCat = [3,"Pinholes",sortedArr[idx]]
+
+
+    # lets normalize these percentages to eachother
+
+
+
 
     # 0 is no damage, 3 is 3 or below, basically that this can be repaired, 4 is beyond repair capabilities
     # lets print the given output:
@@ -206,6 +216,11 @@ def pipeline(image, runThroughAll):
         warnings.append("No Warnings")
     for warning in warnings:
         print(warning)
+
+    print("")
+    print("")
+
+
 
     catChanceArray = []
     catChanceArray.append(cat0Chance)

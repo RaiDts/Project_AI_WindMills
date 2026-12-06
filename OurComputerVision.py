@@ -23,14 +23,12 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
     diffArray = []
     centroids = []
 
-    # preparing zero arrays for later
-    diffCounts = np.zeros(17, dtype=np.int64)
-    brightnessBandCounts = np.zeros(4, dtype=np.int64)
-    brightnessBandDiff5Counts = np.zeros(4, dtype=np.int64)
-    brightnessBandAccepted = np.zeros(4, dtype=np.int64)
-    #brightnessBandWeightedSums = np.zeros(4, dtype=np.float64)
+    # preparing zero array for later
+    if returnDiffHistogram:
+        diffCounts = np.zeros(17, dtype=np.int64)
 
-    for i, vecInfo in enumerate(vecArray):
+
+    for vecInfo in vecArray:
         normalized = vecInfo[0]
         centroid = vecInfo[1]
         minProj = vecInfo[2][0]
@@ -103,7 +101,8 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         squaredB= np.sqrt(meanB)
         
         diff = np.clip(np.round(abs(squaredA-squaredB)),0,16).astype(int) # the difference between each color layer
-        diffCounts[int(diff)] += 1
+        if returnDiffHistogram:
+            diffCounts[int(diff)] += 1
         #meanRootBrightness = float(np.mean([squaredA, squaredB])) #
         #brightnessBand = min(int(meanRootBrightness // 4), 3)
         #brightnessBandCounts[brightnessBand] += 1
@@ -120,30 +119,11 @@ def detect_layers(brightnessLayers, contours, chunkSize = 10, sampleSize = 8, pa
         prioDiff = diff*(16-np.mean([squaredA,squaredB]))
         diffArray.append(prioDiff)
         centroids.append(centroid)
-        #brightnessBandAccepted[brightnessBand] += 1
-        #brightnessBandWeightedSums[brightnessBand] += prioDiff
 
 
 
     # we now have an array with mean pixel values for each side of each contour, we can now compare those values to eachother to see if we are going down a layer.
     # After investigating images it seems that we often go down a layer from white to gray, then from gray to dark gray, and then dark gray to almost black. with smaller difference the further into the blade we go
-    #print("total diff: ",sum(diffArray))
-
-    if logDiffHistogram:
-        histogram = {
-            int(value): int(count)
-            for value, count in enumerate(diffCounts)
-            if count > 0
-        }
-        attempted = int(np.sum(diffCounts))
-        print("Histogram Info: ")
-        print("> chunkSize: ",chunkSize)
-        print("> sampleSize: ",sampleSize)
-        print("> diffMinMax: ", diffMinMax)
-        print("> attempted: ", attempted)
-        print("> accepted: ",len(diffArray))
-        print("> rejected: ", attempted - len(diffArray))
-        print("> histogram: ", histogram)
 
     if returnDiffHistogram:
         return out, diffArray, centroids, diffCounts
@@ -265,12 +245,11 @@ def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, fallof
 
 
 
-def detect_brightness_layers(image, master, trustMaster, binSize = 2,allowance = 15): # note that Master should only be the curve or the line, never both
+def remove_background(image, master,allowance = 15): # note that Master should only be the curve or the line, never both
     img = np.array(cv2.cvtColor(image.copy(),cv2.COLOR_BGR2GRAY)) # creates a pure grayscale img for eaiser handling
     width = img.shape[1]
     height = img.shape[0]
-    if master is None or trustMaster is False:
-        trustMaster = False
+    if master is None:
         top_x = np.arange(width, dtype=np.float64) # creates x points that span the image width
         top_y = np.zeros_like(top_x)  # creates y points at the top of the image (y = 0)
 
@@ -283,8 +262,8 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2,allowance =
     # Below the master curve in image coordinates (larger y = lower in image)
     bladeMask = (yGrid > masterY) & (masterY < height)
 
-    bladePixels = img[bladeMask] # the maske which only allows the pixels below the master line/curve
-
+    bladePixels = img[bladeMask] # the mask which only allows the pixels below the master line/curve
+    bladeImage = np.where(bladeMask, img, 0)
 
     # gets the darkest pixel, but only from the actual blade and not the background:
     darkestVal = np.min(bladePixels)+allowance
@@ -294,35 +273,8 @@ def detect_brightness_layers(image, master, trustMaster, binSize = 2,allowance =
     darkVal = (img[darkY,darkX])
     
     darkArray = np.column_stack([darkX,darkY,darkVal])
-    if bladePixels.size > 0:
-        brightest = int(bladePixels.max())
-        darkest = int(bladePixels.min())
-    else: # in case something went wrong with the mask
-        brightest = int(img.max())
-        darkest = int(img.min())
-
-
-    bins = int(np.ceil((brightest-darkest)/binSize)) # finds the amount of bins needed to capture data into all, rounds up to include all data
-    if bins < 2:
-        print("Not enough bins founs with give binSize, exiting...")
-        return img
     
-    out= np.zeros_like(img,np.uint8) # creates an empty image 
-
-
-    
-    for bin in range(bins):
-        binMax = brightest-bin*binSize
-        binMin = max(darkest-1, binMax-binSize)
-
-        binMask = bladeMask & (img > binMin) & (img <= binMax)
-        layerVal = (max(np.ceil((255-(255//bins)*bin)),0)).astype(np.uint8)
-        out[binMask] = layerVal
-        
-    
-
-    
-    return cv2.cvtColor(out,cv2.COLOR_GRAY2BGR), darkArray
+    return cv2.cvtColor(bladeImage,cv2.COLOR_GRAY2BGR), darkArray
 
 
 
@@ -358,7 +310,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
     # ^ prcCntArr = Proccessed Contour Array ^
     if not prcCntArr:
         if preventRecursion:# if we've already run this twice then don't run it again
-            return contours, False, [None,None], orientated
+            return contours, False, None, orientated
         else:
             # Flip the image and contours, then run the advanced contour function again to try and detect a top edge in the flipped image
             flipped = flip_all_contours(contours, height)
@@ -388,14 +340,14 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
 
 
     if filteredPrcCnt:
-        masterCurve, masterLine, CurveLineFit = master_curve(filteredPrcCnt,width)
+        masterCurve, CurveLineFit = master_curve(filteredPrcCnt,width)
     else:
-        masterCurve, masterLine, CurveLineFit = None, None, None
+        masterCurve, CurveLineFit = None, None
 
 
     if (not masterCurve ) or (CurveLineFit >  MCmaxlinefit):
         if preventRecursion:
-            return contours, False, [None,None], image.copy()
+            return contours, False, None, image.copy()
         else:
             flipped = flip_all_contours(contours, height) # flips all contours vertically
             contoursLeft, detection, master, orientated = advanced_contour_Removal(cv2.flip(image,0), flipped, jaggedError = jaggedError, MCAllowedOffset = MCAllowedOffset,MCmaxlinefit = MCmaxlinefit, preventRecursion = True)
@@ -410,7 +362,7 @@ def advanced_contour_Removal(image, contours, jaggedError = 8, MCAllowedOffset =
 
     curveContours = Contours_based_on_master(contours,masterCurve,MCAllowedOffset)
 
-    master = [masterCurve,masterLine]
+    master = masterCurve
 
 
     if trustBool:
@@ -450,7 +402,7 @@ def master_curve(filtered_prcCnt,width):
 
     
 
-    return masterCurve, masterLine, Mcurve_Mline_fit
+    return masterCurve, Mcurve_Mline_fit
         
 
 
@@ -691,15 +643,6 @@ def contourSegmentation(img): # finds edges and creates contours from them
     
     return contours
 
-   
-
-def bilateral(image):
-    bilateral = cv2.bilateralFilter(image,7,30,20)
-    # Bilateral works like a gaussion but also weights higher if colors are similar
-    return bilateral   
-    
-
-
 
 def testingImg(changed,img,NameChanged="changed",Name="OG",sizeX=800,sizeY=600):
     showImg(img,Name,sizeX=800,sizeY=600)
@@ -790,22 +733,15 @@ def boxCompare(edges1,img,contours2):
         overlapArr.append((x,y,w,h,area))
  
     data=[] # aray of the bounding boxes and area of the connected components
-    out = cv2.cvtColor(tophat, cv2.COLOR_GRAY2BGR)
     for (x, y, w, h, area) in overlapArr:
         if (boxHasContent(img,(x,y,w,h),contours2)):
-            # creates rectangles which represtents the given bounding boxes
-            cv2.rectangle(out, (x, y), (x + w, y + h), (255, 0, 255), 2)
             if area < 1: area = 1 #if a circumstance it would near 0 then it would be set to 1 to avoid any errors in the future.
-
             data.append((x,y,w,h,area)) # appends the bounding box and area to the data array
-    print("Overlap Confirmation:",overlapConfirmation)
-    print("Overlap Count:",overlapCount)
-
-    
+   
     #xD,yD,wD,hD,areaD=datakey(data)      
     #print("Biggest area is:", areaD)
  
-    return out,data,connected1
+    return data
  
 
         
