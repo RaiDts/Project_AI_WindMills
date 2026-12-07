@@ -264,6 +264,11 @@ def remove_background(image, master,allowance = 15): # note that Master should o
     bladePixels = img[bladeMask] # the mask which only allows the pixels below the master line/curve
     bladeImage = np.where(bladeMask, img, 0)
 
+    #------ Change Below -------
+    if bladePixels.size == 0:
+        return cv2.cvtColor(bladeImage, cv2.COLOR_GRAY2BGR), np.empty((0, 3), dtype=np.int64)
+    #------ Change Above -------
+
     # gets the darkest pixel, but only from the actual blade and not the background:
     darkestVal = np.min(bladePixels)+allowance
 
