@@ -30,7 +30,7 @@ def main_loop(runThroughAll = False, timing = True, limiter = 25): # if True, th
     for file_path in image_paths:
         if counter < limiter and limiter > 0: #breaks the loop at the specified amounnt of runs
             counter += 1
-        elif counter >= limiter:
+        elif counter >= limiter and limiter > 0:
             break
 
 
