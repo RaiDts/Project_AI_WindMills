@@ -186,64 +186,6 @@ def create_vectors_from_contours(contours, chunkSize = 8):
     return vectorArray
 
 
-def pinhole_detector(locations,darkSpots, range = 10, estimatedSize = 15, falloff = 1.5):
-    """
-    binds dark spots together with high color layer differences in an attempt to determine pinholes
-    """
-    locations = np.array(locations)
-    darkSpots = np.array(darkSpots)
-    pinHoleArray = []
-
-    for location in locations:
-        x = location[0] #x location for the centroid
-        y = location[1] #y location for the centroid
-
-        darkPixelsNear = 0
-        pinholeChance = []
-        for darkpixel in darkSpots:
-            px = darkpixel[0]
-            py = darkpixel[1]
-            val = darkpixel[2]
-            distX = max(abs(px-x),1) # ensures a minimum of 1 distance
-            distY = max(abs(py-y),1)
-            dist = np.sqrt(distX**2+distY**2)
-
-            if dist > range:
-                continue # if the pixel is not within range of the contour then we go to the next one
-
-            # now we get to calculate chance, the darker a pixel is the higher chance so lets say
-            pinChance = np.clip(0.999**float(val)-(float(val)*0.015),0.0,1.0)
-            #then we apply this chance to darkpixelsNear so we get a full combined look
-            darkPixelsNear  += 1
-            pinholeChance.append(pinChance)
-
-
-        fallOffCoeff = float(falloff)/100.0
-        nearDiff = float(abs(darkPixelsNear-estimatedSize)) 
-        #print(darkPixelsNear)
-        nearMod = max((0.99**nearDiff)-nearDiff*fallOffCoeff,0.0) # clamping to 0 
-        if len(pinholeChance) > 0:
-            pinholeChance = np.mean(pinholeChance)
-        else: 
-            pinholeChance = 0.0
-
-        finalChance = pinholeChance*nearMod
-        #print("Possible Pinhole with: ",finalChance*100,"%"," chance, based on amountMod: ",nearMod*100,"%"," and pinhole chance for each pixel: ",pinholeChance*100)
-        
-        pinHoleArray.append(finalChance)
-
-    if len(pinHoleArray) > 0:
-        totalPinholeChance = np.max(pinHoleArray)
-    else:
-        totalPinholeChance = 0.0
-
-    return totalPinholeChance
-
-
-
-
-
-
 def remove_background(image, master,allowance = 15): # note that Master should only be the curve or the line, never both
     img = np.array(cv2.cvtColor(image.copy(),cv2.COLOR_BGR2GRAY)) # creates a pure grayscale img for eaiser handling
     width = img.shape[1]
@@ -627,7 +569,7 @@ def edgeDetection(img, lowThreshold=50, highThreshold=150): # uses canny edge de
 
 
 def lightRemoval(img,wanted):                       # attempts to remove major light shadows and light effects on the image
-    ksize=(img.shape[1]//2|1,img.shape[0]//2|1)     # size of the kernel to be used on the image
+    ksize=(img.shape[1]//4|1,img.shape[0]//4|1)     # size of the kernel to be used on the image
     blur = cv2.GaussianBlur(img,ksize,0)
     # I(x,y)=R(x,y)+S(x,y) (I = Image, S = Shadow, R = Removed shadows)
     # Bluring I with G gets an estimated(S)=I/G*mean(G) (S = Shadows, G = Gaussian, I = Image)
@@ -648,24 +590,6 @@ def contourSegmentation(img): # finds edges and creates contours from them
     return contours
 
 
-def testingImg(changed,img,NameChanged="changed",Name="OG",sizeX=800,sizeY=600):
-    showImg(img,Name,sizeX=800,sizeY=600)
-    showImg(changed,NameChanged,sizeX=800,sizeY=600)
-
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
-
-
-def showImg(img,Name="default",sizeX=800,sizeY=600):
-    cv2.namedWindow(Name, cv2.WINDOW_NORMAL)
-    cv2.resizeWindow(Name, sizeX, sizeY)
-    cv2.imshow(Name,img)
-
-
-
-
-
-
 
 def gausian(image, kernel = 5): # insert kernel size
     image = np.array(image,np.uint8)
@@ -675,12 +599,6 @@ def gausian(image, kernel = 5): # insert kernel size
 
 
 
-
-
-
-
- 
- 
 def boxCompare(edges1,img,contours2):
     """Finding the bounding box of an image to find where we need to look after damages"""
  
