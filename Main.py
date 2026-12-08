@@ -10,7 +10,7 @@ import time                             # Makes it possible to get run times and
 
 
 
-def main_loop(runThroughAll = True, timing = True, limiter = 25): # if True, the pipeline runs through all images in a folder without showing images or stopping.
+def main_loop(runThroughAll = False, timing = True, limiter = 25): # if True, the pipeline runs through all images in a folder without showing images or stopping.
     results = [] # An array that holds all results, prints and returns this when the whole folder is proccessed.
 
     # Limiter is used to limit the amount of runs while testing.
@@ -138,6 +138,8 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     damageRatioRaw = dmgPerArea/(highestDamageSeen/highestDamageArea)
     damageproprc = np.clip(damageRatioRaw,0.0,2.0) #damage in procent
 
+
+    # The Code below is part of the AI calibration
     # The histogram counts valid side-to-side samples by rounded brightness difference.
     # Use all sampled pairs as the denominator, before the main detector's [1, 5] filter.
     mainDiffAttempted = int(np.sum(mainDiffHistogram)) 
@@ -155,7 +157,7 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     category4ScoreBias = -40.0
     # Map the rate relative to the reference and scale into [-1, 1], then convert to score points.
     highDiffScoreAdjustment = highDiffScoreWeight*np.clip( (diff6PlusRate-diff6PlusRateThreshold) / diff6PlusRateScale,-1.0,1.0 )
-
+    # The Code above is part of the AI calibration
     
     if not (runThroughAll):
                    
