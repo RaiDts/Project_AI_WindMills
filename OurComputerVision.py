@@ -670,11 +670,11 @@ def Contours_based_on_master(contours,masterCurve,MCAllowedOffset):
         yComparements = (pY - curve_expected_y) # calculates y displacements and relations
         meanPlacement = np.mean(yComparements) # gets the mean, if this is negative then the contour is above the master curve
         if meanPlacement < 0:
-            curveContours.append(cnt) # accept contour if it closely follows the master trend line
+            curveContours.append(cnt) # accept contour if its above the masterline
             continue
 
 
-        distance = np.mean(np.abs(yComparements)) # calculate absolute distance from master curve
+        distance = np.mean(np.abs(yComparements)) # calculate mean distance from master curve
     
         if distance < MCAllowedOffset:  # Max pixel deviation from the master curve
             curveContours.append(cnt) # accept contour if it closely follows the master trend line
