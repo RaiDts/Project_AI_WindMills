@@ -16,7 +16,7 @@ there should pop a menu up.
 - if you want to run for all the images pick folder
 - locate the folder the images are in
 - press select
-if  runThroughall is True
+if `runThroughall` is True
 the program does not load any images but prints the reblade classification, programs theoretical classification.
 lastly the time spent through all the images, the theoretical average time spent per image, max time per image and the minimum time spent on an image.
 
