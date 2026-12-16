@@ -65,6 +65,9 @@ def main_loop(runThroughAll = False, timing = True, limiter = 25): # if True, th
     for result in results:
         print("img: ",result[0],", Cat: ",result[1][0][1])
 
+
+        
+
     if timing:
         timeArray = np.array(timeArray)
         print("Total time spent processing: ",np.sum(timeArray)," from start: ",time.time()-startTime, " mean: ",np.mean(timeArray))
@@ -211,6 +214,7 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     elif catPinholes == sortedArr[idx]: 
         highestChanceCat = [3,"Pinholes",sortedArr[idx]]
 
+
     # 0 is no damage, 3 is 3 or below, basically that this can be repaired, 4 is beyond repair capabilities
     # lets print the given output:
     print("")
@@ -223,6 +227,8 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
     print("Category: 3 and below chance: ",cat1to3Chance,"%")
     print("Category: 4 and above chance: ",cat4PlusChance,"%")
     print("Category: Pinholes: ",catPinholes,"%")
+    print("")
+    isReparableImage(filepath, highestChanceCat[0] < 4)
     print("")
     print("-- -- -- -- -- WARNINGS -- -- -- -- --")
     if len(warnings) == 0:
@@ -273,7 +279,14 @@ def pipeline(image, runThroughAll, rating=None,filepath=None, makePathfolderPlac
 
 
 
-
+def isReparableImage(filepath, reparable=True):
+    """
+    Check if the file at file_path is a readable image.
+    """
+    if reparable:
+        print(f"the image is reparable: {filepath}")
+    else:
+        print(f"the image is not reparable: {filepath}")
 
 
 
