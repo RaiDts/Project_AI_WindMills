@@ -20,7 +20,7 @@ if `runThroughall` is True
 the program does not load any images but prints the reblade classification, programs theoretical classification.
 lastly the time spent through all the images, the theoretical average time spent per image, max time per image and the minimum time spent on an image.
 
-else it shows the images of the process and prints the reblade classification, programs theoretical classification, minimum time soent and lastly the time spent. 
+else it shows the images of the process and prints the reblade classification, programs theoretical classification, minimum time spent and lastly the time spent. 
 Then it waits to go to the next image if any button is pressed.
 
 - if you want to run for a single image 
